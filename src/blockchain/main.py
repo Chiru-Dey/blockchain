@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from blockchain.config import settings
 from blockchain.db import close_db, init_db
-from blockchain.routers import health
+from blockchain.routers import auth, health, products
 
 
 @asynccontextmanager
@@ -32,3 +32,5 @@ app.add_middleware(
 )
 
 app.include_router(health.router)
+app.include_router(auth.router)
+app.include_router(products.router)
