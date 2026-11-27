@@ -1,11 +1,12 @@
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 
-from blockchain.models import Product, User, UserRole
+from blockchain.models import Product, TxStatus, User, UserRole
 from blockchain.schemas.product import IntegrityOut, ProductCreate, ProductOut
 from blockchain.security import CurrentUser, require_roles
+from blockchain.services import chain
 from blockchain.services.hashing import canonical_hash, product_key, product_payload
 
 router = APIRouter(prefix="/products", tags=["products"])
@@ -28,27 +29,52 @@ def _to_out(p: Product) -> ProductOut:
     )
 
 
+async def _confirm_and_update(product_id: str, tx_hash: str) -> None:
+    """Background task: wait for tx to be mined, then update status in Mongo."""
+    success = await chain.confirm_transaction(tx_hash)
+    new_status = TxStatus.CONFIRMED if success else TxStatus.FAILED
+    await Product.find_one(Product.id == product_id).update(
+        {"$set": {"tx_status": new_status.value}}
+    )
+
+
 @router.post("", response_model=ProductOut, status_code=status.HTTP_201_CREATED)
-async def create_product(body: ProductCreate, user: Manufacturer) -> ProductOut:
+async def create_product(
+    body: ProductCreate,
+    user: Manufacturer,
+    background_tasks: BackgroundTasks,
+) -> ProductOut:
     pid = uuid4().hex
-    payload = {
+    product_id_hash = product_key(pid)
+    data_hash = canonical_hash({
         "product_id": pid,
         "name": body.name,
         "brand": body.brand,
         "attributes": body.attributes,
         "owner_id": user.id,
-    }
+    })
+
     product = Product(
         id=pid,
-        product_id_hash=product_key(pid),
+        product_id_hash=product_id_hash,
         name=body.name,
         brand=body.brand,
         attributes=body.attributes,
         owner_id=user.id,
-        data_hash=canonical_hash(payload),
+        data_hash=data_hash,
+        tx_status=TxStatus.PENDING,
     )
     await product.insert()
-    # Phase 2: submit registerProduct on-chain; tx_status stays PENDING until mined
+
+    try:
+        tx_hash = await chain.register_product_on_chain(product_id_hash, data_hash)
+        product.tx_hash = tx_hash
+        await product.save()
+        background_tasks.add_task(_confirm_and_update, product.id, tx_hash)
+    except Exception:
+        product.tx_status = TxStatus.FAILED
+        await product.save()
+
     return _to_out(product)
 
 
@@ -68,11 +94,6 @@ async def get_product(product_id: str, user: CurrentUser) -> ProductOut:
 
 @router.get("/{product_id}/integrity", response_model=IntegrityOut)
 async def integrity(product_id: str, user: CurrentUser) -> IntegrityOut:
-    """Off-chain self-check: re-hash the stored record and compare.
-
-    Proves canonical hashing survives a Mongo round-trip. Phase 4 adds the
-    on-chain comparison, which is what makes this tamper-EVIDENT.
-    """
     p = await Product.get(product_id)
     if p is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Product not found")
@@ -83,3 +104,17 @@ async def integrity(product_id: str, user: CurrentUser) -> IntegrityOut:
         recomputed_hash=recomputed,
         matches=recomputed == p.data_hash,
     )
+
+@router.get("/{product_id}/qr")
+async def get_product_qr(product_id: str, user: CurrentUser):
+    """Generate a QR code for the product. Only the owner can download it."""
+    from blockchain.services.qr import generate_qr_png, build_verify_url
+
+    p = await Product.get(product_id)
+    if p is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Product not found")
+    if p.owner_id != user.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the owner can download the QR")
+
+    verify_url = build_verify_url(product_id)
+    return generate_qr_png(verify_url)

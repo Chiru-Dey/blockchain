@@ -5,13 +5,15 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from blockchain.config import settings
 from blockchain.db import close_db, init_db
-from blockchain.routers import auth, health, products
+from blockchain.routers import auth, custody, health, products
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
-    # Phase 2: web3/contract init happens here
+    from blockchain.services.chain import reconcile_pending_products
+    await reconcile_pending_products()
+
     yield
     await close_db()
 
@@ -34,3 +36,4 @@ app.add_middleware(
 app.include_router(health.router)
 app.include_router(auth.router)
 app.include_router(products.router)
+app.include_router(custody.router)
