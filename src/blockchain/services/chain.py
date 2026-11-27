@@ -131,3 +131,14 @@ async def register_custody_event_on_chain(
     tx_hash = await w3.eth.send_raw_transaction(signed_tx.raw_transaction)
 
     return tx_hash.hex()
+
+async def get_on_chain_product_hash(product_id_hash: str) -> str | None:
+    """Read the original product hash from the smart contract."""
+    if not contract:
+        return None
+    try:
+        # The contract returns a bytes32. web3.py returns it as a HexBytes object.
+        on_chain_hash = await contract.functions.getProductHash(product_id_hash).call()
+        return on_chain_hash.hex() if hasattr(on_chain_hash, "hex") else str(on_chain_hash)
+    except Exception:
+        return None
