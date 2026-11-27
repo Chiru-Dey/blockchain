@@ -11,11 +11,32 @@
   },
   {
     "inputs": [
+      {"internalType": "bytes32", "name": "productId", "type": "bytes32"},
+      {"internalType": "bytes32", "name": "eventHash", "type": "bytes32"}
+    ],
+    "name": "recordCustodyEvent",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
       {"internalType": "bytes32", "name": "productId", "type": "bytes32"}
     ],
     "name": "getProductHash",
     "outputs": [
       {"internalType": "bytes32", "name": "", "type": "bytes32"}
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {"internalType": "bytes32", "name": "productId", "type": "bytes32"}
+    ],
+    "name": "getCustodyEvents",
+    "outputs": [
+      {"internalType": "bytes32[]", "name": "", "type": "bytes32[]"}
     ],
     "stateMutability": "view",
     "type": "function"
@@ -28,6 +49,16 @@
       {"indexed": false, "internalType": "address", "name": "manufacturer", "type": "address"}
     ],
     "name": "ProductRegistered",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {"indexed": true, "internalType": "bytes32", "name": "productId", "type": "bytes32"},
+      {"indexed": false, "internalType": "bytes32", "name": "eventHash", "type": "bytes32"},
+      {"indexed": false, "internalType": "address", "name": "actor", "type": "address"}
+    ],
+    "name": "CustodyEventRecorded",
     "type": "event"
   }
 ]

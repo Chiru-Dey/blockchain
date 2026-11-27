@@ -97,10 +97,11 @@ async def transfer_product(
         event.tx_hash = tx_hash
         await event.save()
         background_tasks.add_task(_confirm_custody_event, event.id, tx_hash)
-    except Exception:
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).error(f"Custody chain tx failed: {e}")
         event.tx_status = TxStatus.FAILED
         await event.save()
-
     return _to_out(event)
 
 

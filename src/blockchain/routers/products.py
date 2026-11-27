@@ -71,10 +71,11 @@ async def create_product(
         product.tx_hash = tx_hash
         await product.save()
         background_tasks.add_task(_confirm_and_update, product.id, tx_hash)
-    except Exception:
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).error(f"Product chain tx failed: {e}")
         product.tx_status = TxStatus.FAILED
         await product.save()
-
     return _to_out(product)
 
 
