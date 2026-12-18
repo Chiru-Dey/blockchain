@@ -5,8 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from blockchain.config import settings
 from blockchain.db import close_db, init_db
-from blockchain.routers import auth, custody, health, products, verify
-
+from blockchain.routers import auth, custody, health, products, verify, users
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -28,6 +27,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -38,3 +38,4 @@ app.include_router(auth.router)
 app.include_router(products.router)
 app.include_router(custody.router)
 app.include_router(verify.router)
+app.include_router(users.router)
