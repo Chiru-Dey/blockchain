@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException, Request, status
 
 from blockchain.models import Product, ScanLog
 from blockchain.services.fraud import evaluate_fraud
+from blockchain.services import chain
 
 router = APIRouter(prefix="/verify", tags=["verify"])
 
@@ -22,7 +23,13 @@ async def verify_product(product_id: str, request: Request):
     )
     await scan.insert()
 
+    # Fetch the on-chain hash from the blockchain
+    on_chain_hash = await chain.get_on_chain_product_hash(product.product_id_hash)
+
     result = await evaluate_fraud(product)
+    
+    # Add the on-chain hash to the response
+    result["product"]["on_chain_hash"] = on_chain_hash
 
     scan.result = result["status"].lower()
     await scan.save()
