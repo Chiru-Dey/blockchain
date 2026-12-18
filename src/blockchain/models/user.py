@@ -11,6 +11,7 @@ class UserRole(str, Enum):
     MANUFACTURER = "manufacturer"
     DISTRIBUTOR = "distributor"
     RETAILER = "retailer"
+    CUSTOMER = "customer"
 
 
 class User(Document):
