@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, Request, status
 
-from blockchain.models import Product, ScanLog
+from blockchain.models import Product, ScanLog, CustodyEvent
 from blockchain.services.fraud import evaluate_fraud
 from blockchain.services import chain
 
@@ -30,6 +30,25 @@ async def verify_product(product_id: str, request: Request):
     
     # Add the on-chain hash to the response
     result["product"]["on_chain_hash"] = on_chain_hash
+
+    # Fetch custody history
+    history = await CustodyEvent.find(
+        CustodyEvent.product_id == product.id
+    ).sort("created_at").to_list()
+
+    # Convert to serializable format
+    result["history"] = [
+        {
+            "id": event.id,
+            "action": event.action.value,
+            "actor_role": event.actor_role,
+            "location": event.location,
+            "notes": event.notes,
+            "tx_status": event.tx_status.value,
+            "created_at": event.created_at.isoformat(),
+        }
+        for event in history
+    ]
 
     scan.result = result["status"].lower()
     await scan.save()
