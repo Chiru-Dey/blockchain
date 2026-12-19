@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import Enum
 from typing import Annotated
 from uuid import uuid4
@@ -30,7 +30,7 @@ class CustodyEvent(Document):
     event_hash: str
     tx_hash: str | None = None
     tx_status: TxStatus = TxStatus.PENDING
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
     class Settings:
         name = "custody_events"

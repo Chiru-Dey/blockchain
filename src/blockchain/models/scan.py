@@ -1,9 +1,10 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Annotated
 from uuid import uuid4
 
 from beanie import Document, Indexed
 from pydantic import Field
+from pymongo import ASCENDING, DESCENDING
 
 
 class ScanLog(Document):
@@ -14,7 +15,11 @@ class ScanLog(Document):
     user_agent: str | None = None
     location: str | None = None  
 
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
     class Settings:
         name = "scans"
+        indexes = [
+            "product_id",
+            [("product_id", ASCENDING), ("created_at", DESCENDING)],
+        ]

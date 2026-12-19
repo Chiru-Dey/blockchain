@@ -1,22 +1,27 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from blockchain.models import CustodyEvent, Product, ScanLog
-from blockchain.services import chain
 
 
-async def evaluate_fraud(product: Product) -> dict:
+def _normalize_hash(h: str | None) -> str:
+    """Normalize hash for comparison: remove 0x prefix, lowercase."""
+    return h.replace("0x", "").lower() if h else ""
+
+
+async def evaluate_fraud(product: Product, on_chain_hash: str | None) -> dict:
     """
     Runs the 4 fraud detection rules and returns a verdict.
+    
+    Args:
+        product: The product to verify
+        on_chain_hash: Pre-fetched on-chain hash (avoids duplicate RPC call)
     """
     flags = []
     status = "GENUINE"
 
     # 1. HASH_MISMATCH (Tampered Data)
-    on_chain_hash = await chain.get_on_chain_product_hash(product.product_id_hash)
-    
-    # Normalize both hashes (remove "0x" prefix if present)
-    db_hash = product.data_hash.replace("0x", "").lower() if product.data_hash else ""
-    chain_hash = on_chain_hash.replace("0x", "").lower() if on_chain_hash else ""
+    db_hash = _normalize_hash(product.data_hash)
+    chain_hash = _normalize_hash(on_chain_hash)
     
     if on_chain_hash is None:
         status = "UNKNOWN"
@@ -37,7 +42,7 @@ async def evaluate_fraud(product: Product) -> dict:
         if status == "GENUINE": status = "SUSPICIOUS"
 
     # 3. CLONED_QR (Mass Scanning)
-    one_hour_ago = datetime.now(timezone.utc) - timedelta(hours=1)
+    one_hour_ago = datetime.now(UTC) - timedelta(hours=1)
     recent_scans = await ScanLog.find(
         ScanLog.product_id == product.id,
         ScanLog.created_at >= one_hour_ago

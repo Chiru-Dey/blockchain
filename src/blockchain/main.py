@@ -5,7 +5,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from blockchain.config import settings
 from blockchain.db import close_db, init_db
-from blockchain.routers import auth, custody, health, products, verify, users
+from blockchain.routers import auth, custody, health, products, users, verify
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):

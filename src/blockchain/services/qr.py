@@ -1,4 +1,5 @@
 import io
+
 import qrcode
 from fastapi.responses import StreamingResponse
 

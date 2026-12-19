@@ -1,10 +1,9 @@
-import json
 import asyncio
-from pathlib import Path
-from typing import Optional
+import json
 import logging
+from pathlib import Path
 
-from web3 import AsyncWeb3, AsyncHTTPProvider
+from web3 import AsyncHTTPProvider, AsyncWeb3
 from web3.contract import AsyncContract
 from web3.exceptions import TransactionNotFound
 
@@ -26,7 +25,7 @@ abi_path = Path(__file__).parent.parent / "contracts" / "SupplyChain.abi.json"
 with open(abi_path) as f:
     abi = json.load(f)
 
-contract: Optional[AsyncContract] = None
+contract: AsyncContract | None = None
 if CONTRACT_ADDRESS:
     contract = w3.eth.contract(
         address=w3.to_checksum_address(CONTRACT_ADDRESS),

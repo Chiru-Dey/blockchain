@@ -7,9 +7,8 @@ Strategy:
 - Wipe collections before each test for isolation.
 """
 
-import os
+from collections.abc import AsyncGenerator
 from pathlib import Path
-from typing import AsyncGenerator
 
 import pytest
 from dotenv import load_dotenv
@@ -20,11 +19,11 @@ from pymongo import AsyncMongoClient
 # This must happen first so Settings() picks up the real Atlas URI.
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
-from beanie import init_beanie  # noqa: E402
+from beanie import init_beanie
 
-from blockchain.config import settings  # noqa: E402
-from blockchain.main import app  # noqa: E402
-from blockchain.models import CustodyEvent, Product, ScanLog, User  # noqa: E402
+from blockchain.config import settings
+from blockchain.main import app
+from blockchain.models import CustodyEvent, Product, ScanLog, User
 
 # Override DB name for tests — keeps real data untouched.
 TEST_DB_NAME = "test_supply_chain"

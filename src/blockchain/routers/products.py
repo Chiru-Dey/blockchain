@@ -1,10 +1,10 @@
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 
 from blockchain.models import Product, TxStatus, User, UserRole
-from blockchain.schemas.product import IntegrityOut, ProductCreate, ProductOut
+from blockchain.schemas.product import IntegrityOut, ProductCreate, ProductOut, PaginatedResponse
 from blockchain.security import CurrentUser, require_roles
 from blockchain.services import chain
 from blockchain.services.hashing import canonical_hash, product_key, product_payload
@@ -79,10 +79,22 @@ async def create_product(
     return _to_out(product)
 
 
-@router.get("", response_model=list[ProductOut])
-async def list_products(user: CurrentUser) -> list[ProductOut]:
-    products = await Product.find(Product.owner_id == user.id).to_list()
-    return [_to_out(p) for p in products]
+@router.get("", response_model=PaginatedResponse[ProductOut])
+async def list_products(
+    user: CurrentUser,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> PaginatedResponse[ProductOut]:
+    skip = (page - 1) * page_size
+    products = await (
+        Product.find(Product.owner_id == user.id)
+        .sort(-Product.created_at)
+        .skip(skip)
+        .limit(page_size)
+        .to_list()
+    )
+    items = [_to_out(p) for p in products]
+    return PaginatedResponse[ProductOut](items=items, page=page, page_size=page_size, has_more=len(items) == page_size)
 
 
 @router.get("/{product_id}", response_model=ProductOut)

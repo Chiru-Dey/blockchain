@@ -1,10 +1,20 @@
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 
-from blockchain.models import CustodyAction, CustodyEvent, Product, TxStatus, User, UserRole
-from blockchain.schemas.custody import CustodyTransferRequest, CustodyEventOut
+from blockchain.models import (
+    CustodyEvent,
+    Product,
+    TxStatus,
+    User,
+    UserRole,
+)
+from blockchain.schemas.custody import (
+    CustodyEventOut,
+    CustodyTransferRequest,
+    PaginatedResponse,
+)
 from blockchain.security import CurrentUser, require_roles
 from blockchain.services import chain
 from blockchain.services.hashing import canonical_hash
@@ -114,17 +124,24 @@ async def transfer_product(
     return _to_out(event)
 
 
-@router.get("/{product_id}/history", response_model=list[CustodyEventOut])
+@router.get("/{product_id}/history", response_model=PaginatedResponse[CustodyEventOut])
 async def get_product_history(
-    product_id: str, user: CurrentUser
-) -> list[CustodyEventOut]:
-    """Get the full custody history for a product."""
+    product_id: str,
+    user: CurrentUser,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> PaginatedResponse[CustodyEventOut]:
+    """Get the custody history for a product with pagination."""
     product = await Product.get(product_id)
     if product is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Product not found")
 
+    skip = (page - 1) * page_size
     events = await CustodyEvent.find(
         CustodyEvent.product_id == product_id
-    ).sort(CustodyEvent.created_at).to_list()
+    ).sort(CustodyEvent.created_at).skip(skip).limit(page_size).to_list()
 
-    return [_to_out(e) for e in events]
+    items = [_to_out(e) for e in events]
+    return PaginatedResponse[
+        CustodyEventOut
+    ](items=items, page=page, page_size=page_size, has_more=len(items) == page_size)

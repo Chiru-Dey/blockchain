@@ -1,14 +1,22 @@
-from fastapi import APIRouter, HTTPException, Request, status
+import asyncio
+from typing import Annotated
 
-from blockchain.models import Product, ScanLog, CustodyEvent
-from blockchain.services.fraud import evaluate_fraud
+from fastapi import APIRouter, HTTPException, Query, Request, status
+
+from blockchain.models import CustodyEvent, Product, ScanLog
 from blockchain.services import chain
+from blockchain.services.fraud import evaluate_fraud
 
 router = APIRouter(prefix="/verify", tags=["verify"])
 
 
 @router.get("/{product_id}")
-async def verify_product(product_id: str, request: Request):
+async def verify_product(
+    product_id: str,
+    request: Request,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 50,
+):
     """Public endpoint for consumers. Scans the QR and checks authenticity."""
     product = await Product.get(product_id)
     if product is None:
@@ -23,18 +31,17 @@ async def verify_product(product_id: str, request: Request):
     )
     await scan.insert()
 
-    # Fetch the on-chain hash from the blockchain
+    # Fetch the on-chain hash from the blockchain (ONCE)
     on_chain_hash = await chain.get_on_chain_product_hash(product.product_id_hash)
 
-    result = await evaluate_fraud(product)
-    
-    # Add the on-chain hash to the response
-    result["product"]["on_chain_hash"] = on_chain_hash
-
-    # Fetch custody history
-    history = await CustodyEvent.find(
+    # Parallelize: fraud evaluation + custody history fetch
+    skip = (page - 1) * page_size
+    fraud_task = evaluate_fraud(product, on_chain_hash)
+    history_task = CustodyEvent.find(
         CustodyEvent.product_id == product.id
-    ).sort("created_at").to_list()
+    ).sort("created_at").skip(skip).limit(page_size).to_list()
+    
+    result, history = await asyncio.gather(fraud_task, history_task)
 
     # Convert to serializable format
     result["history"] = [
@@ -49,6 +56,11 @@ async def verify_product(product_id: str, request: Request):
         }
         for event in history
     ]
+    result["pagination"] = {
+        "page": page,
+        "page_size": page_size,
+        "has_more": len(history) == page_size,
+    }
 
     scan.result = result["status"].lower()
     await scan.save()
