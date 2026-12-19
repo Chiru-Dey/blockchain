@@ -13,7 +13,11 @@ router = APIRouter(prefix="/custody", tags=["custody"])
 
 # Allow ALL roles to transfer (manufacturer ships, distributor transfers, retailer sells)
 AnyRole = Annotated[User, Depends(require_roles(
-    UserRole.MANUFACTURER, UserRole.DISTRIBUTOR, UserRole.RETAILER, UserRole.CUSTOMER
+    UserRole.MANUFACTURER, 
+    UserRole.WHOLESALER,
+    UserRole.DISTRIBUTOR, 
+    UserRole.RETAILER, 
+    UserRole.CUSTOMER
 ))]
 
 def _to_out(e: CustodyEvent) -> CustodyEventOut:

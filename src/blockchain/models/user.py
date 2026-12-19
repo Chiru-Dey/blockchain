@@ -10,6 +10,7 @@ from pydantic import Field
 class UserRole(str, Enum):
     MANUFACTURER = "manufacturer"
     DISTRIBUTOR = "distributor"
+    WHOLESALER = "wholesaler"
     RETAILER = "retailer"
     CUSTOMER = "customer"
 
