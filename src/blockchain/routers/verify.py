@@ -38,14 +38,21 @@ async def verify_product(
     skip = (page - 1) * page_size
     fraud_task = evaluate_fraud(product, on_chain_hash)
     # Fetch page_size + 1 to detect if there are more pages
-    history_task = CustodyEvent.find(
-        CustodyEvent.product_id == product.id
-    ).sort("created_at").skip(skip).limit(page_size + 1).to_list()
-    
+    history_task = (
+        CustodyEvent.find(CustodyEvent.product_id == product.id)
+        .sort("created_at")
+        .skip(skip)
+        .limit(page_size + 1)
+        .to_list()
+    )
+
     result, history = await asyncio.gather(fraud_task, history_task)
 
+    # P0 FIX: serialize the on-chain hash into the product payload so the
+    # client can render the real anchor instead of a permanent "Loading…".
+    result["product"]["on_chain_hash"] = on_chain_hash
+
     has_more = len(history) > page_size
-    # Convert to serializable format (only page_size items)
     result["history"] = [
         {
             "id": event.id,
