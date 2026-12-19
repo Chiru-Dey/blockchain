@@ -45,9 +45,8 @@ async def evaluate_fraud(product: Product, on_chain_hash: str | None) -> dict:
     one_hour_ago = datetime.now(UTC) - timedelta(hours=1)
     recent_scans = await ScanLog.find(
         ScanLog.product_id == product.id,
-        ScanLog.created_at >= one_hour_ago
-    ).to_list()
-
+        ScanLog.created_at >= one_hour_ago,
+    ).sort(ScanLog.created_at).to_list()
     unique_ips = set(s.ip for s in recent_scans if s.ip)
     if len(recent_scans) > 4 or len(unique_ips) > 3:
         flags.append("CLONED_QR")

@@ -22,7 +22,8 @@ async def verify_product(
     if product is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Product not found")
 
-    client_ip = request.client.host if request.client else "unknown"
+    xff = request.headers.get("x-forwarded-for")
+    client_ip = xff.split(",")[0].strip() if xff else (request.client.host if request.client else "unknown")
     scan = ScanLog(
         product_id=product.id,
         ip=client_ip,

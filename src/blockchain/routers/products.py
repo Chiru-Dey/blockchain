@@ -3,7 +3,8 @@ from uuid import uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 
-from blockchain.models import Product, TxStatus, User, UserRole
+from blockchain.models import CustodyEvent, Product, TxStatus, User, UserRole
+
 from blockchain.schemas.product import IntegrityOut, ProductCreate, ProductOut, PaginatedResponse
 from blockchain.security import CurrentUser, require_roles
 from blockchain.services import chain
@@ -109,8 +110,13 @@ async def get_product(product_id: str, user: CurrentUser) -> ProductOut:
     p = await Product.get(product_id)
     if p is None or p.owner_id != user.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Product not found")
-    return _to_out(p)
-
+    last = await CustodyEvent.find(
+        CustodyEvent.product_id == p.id
+    ).sort(-CustodyEvent.created_at).first_or_none()
+    out = _to_out(p)
+    out.last_action = last.action.value if last else None
+    out.last_tx_status = last.tx_status.value if last else None
+    return out
 
 @router.get("/{product_id}/integrity", response_model=IntegrityOut)
 async def integrity(product_id: str, user: CurrentUser) -> IntegrityOut:

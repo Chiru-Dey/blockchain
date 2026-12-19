@@ -32,6 +32,8 @@ class ProductOut(BaseModel):
     tx_hash: str | None
     tx_status: TxStatus
     created_at: datetime
+    last_action: str | None = None
+    last_tx_status: str | None = None
 
 
 class IntegrityOut(BaseModel):
