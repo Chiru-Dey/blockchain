@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101a19">
+    <meta name="description" content="Track products and verify their supply chain provenance.">
+    <title>Origin — Supply chain, verified</title>
+    <link rel="stylesheet" href="/static/styles.css">
+    <script src="/static/app.js" defer></script>
+  </head>
+  <body>
+    <div class="ambient ambient-one" aria-hidden="true"></div>
+    <div class="ambient ambient-two" aria-hidden="true"></div>
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Origin home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" fill="none"><path d="M16 3 27 9v14l-11 6L5 23V9l11-6Z" stroke="currentColor" stroke-width="1.7"/><path d="m11 16 3.2 3.2L21.5 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        <span>origin<span class="brand-period">.</span></span>
+      </a>
+      <div class="topbar-right">
+          <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to light theme" title="Switch to light theme">☼</button>
+        <span class="network-indicator"><i></i> Sepolia network</span>
+        <button class="user-chip hidden" id="user-chip" type="button" aria-label="Sign out">
+          <span class="avatar" id="user-avatar">O</span><span id="user-label">Account</span>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <section class="auth-view" id="auth-view">
+        <div class="auth-copy">
+          <p class="eyebrow"><span class="eyebrow-line"></span> TRUST, TRACEABLE</p>
+          <h1>Every product has<br>a <span>story.</span></h1>
+          <p class="auth-intro">Follow its journey from origin to destination. Verify the record, not just the label.</p>
+          <div class="proof-points">
+            <div><span class="proof-icon">01</span><span><b>Immutable by design</b><small>Product fingerprints secured on-chain</small></span></div>
+            <div><span class="proof-icon">02</span><span><b>Transparent at every step</b><small>One clear record of every handoff</small></span></div>
+          </div>
+        </div>
+        <div class="auth-card">
+          <div class="auth-tabs" role="tablist" aria-label="Account options">
+            <button class="auth-tab active" id="login-tab" type="button" role="tab" aria-selected="true">Sign in</button>
+            <button class="auth-tab" id="register-tab" type="button" role="tab" aria-selected="false">Create account</button>
+          </div>
+          <div id="auth-error" class="inline-error hidden" role="alert"></div>
+          <form id="login-form" class="auth-form">
+            <h2>Welcome back</h2>
+            <p class="muted">Sign in to your supply chain workspace.</p>
+            <label for="login-username">Username</label>
+            <input id="login-username" name="username" autocomplete="username" required minlength="3" placeholder="Your username">
+            <label for="login-password">Password</label>
+            <input id="login-password" name="password" type="password" autocomplete="current-password" required placeholder="Your password">
+            <button class="button button-primary button-wide" type="submit"><span>Sign in</span><span aria-hidden="true">→</span></button>
+          </form>
+          <form id="register-form" class="auth-form hidden">
+            <h2>Join your network</h2>
+            <p class="muted">Create a secure account to manage products.</p>
+            <label for="register-username">Username</label>
+            <input id="register-username" name="username" autocomplete="username" required minlength="3" maxlength="50" pattern="[a-zA-Z0-9_.-]+" placeholder="Choose a username">
+            <label for="register-password">Password</label>
+            <input id="register-password" name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128" placeholder="At least 8 characters">
+            <label for="register-role">Your role</label>
+            <select id="register-role" name="role" required>
+              <option value="manufacturer">Manufacturer</option>
+              <option value="distributor">Distributor</option>
+              <option value="retailer">Retailer</option>
+            </select>
+            <button class="button button-primary button-wide" type="submit"><span>Create account</span><span aria-hidden="true">→</span></button>
+          </form>
+          <div class="auth-foot"><span class="lock-icon" aria-hidden="true">⌑</span> Encrypted access · Your data stays yours</div>
+        </div>
+      </section>
+
+      <section id="workspace" class="workspace hidden">
+        <aside class="sidebar" aria-label="Main navigation">
+          <p class="side-label">WORKSPACE</p>
+          <nav class="side-nav">
+            <button class="nav-item active" type="button" data-view="overview"><span class="nav-icon">◫</span> Overview</button>
+            <button class="nav-item" type="button" data-view="products"><span class="nav-icon">▦</span> Products</button>
+            <button class="nav-item" type="button" data-view="verify"><span class="nav-icon">⌕</span> Verify a product</button>
+          </nav>
+          <div class="sidebar-bottom">
+            <div class="chain-card"><span class="chain-orbit"><i></i></span><span><b>Proof on chain</b><small>Ethereum · Sepolia</small></span><span class="chain-check">✓</span></div>
+            <p>Product records are fingerprinted and anchored to a public ledger.</p>
+          </div>
+        </aside>
+
+        <div class="content">
+          <section class="view-panel active" id="overview-panel">
+            <div class="page-heading">
+              <div><p class="eyebrow">YOUR WORKSPACE</p><h1>Good to see you, <span id="welcome-name">there</span>.</h1><p class="muted">Here’s what’s happening across your supply chain.</p></div>
+              <button class="button button-primary" id="new-product-shortcut" type="button"><span>＋</span> Add a product</button>
+            </div>
+            <div class="stat-grid">
+              <article class="stat-card"><div class="stat-top"><span>Total products</span><span class="stat-symbol">▦</span></div><strong id="stat-products">—</strong><small>In your inventory</small></article>
+              <article class="stat-card"><div class="stat-top"><span>Verified on-chain</span><span class="stat-symbol green">⌁</span></div><strong id="stat-verified">—</strong><small>Anchored to the blockchain</small></article>
+              <article class="stat-card"><div class="stat-top"><span>Pending confirmation</span><span class="stat-symbol amber">◷</span></div><strong id="stat-pending">—</strong><small>Awaiting network confirmation</small></article>
+            </div>
+            <section class="section-card">
+              <div class="section-heading"><div><p class="eyebrow">INVENTORY</p><h2>Recent products</h2></div><button class="text-button" type="button" data-go="products">View all <span>→</span></button></div>
+              <div id="recent-products" class="product-list"><div class="loading-line"><span class="spinner"></span> Loading your products…</div></div>
+            </section>
+            <section class="security-note"><span class="security-icon">✳</span><div><b>Trust built into every record</b><p>Each product’s fingerprint is anchored on Ethereum. Changes to its record can be detected at any time.</p></div></section>
+          </section>
+
+          <section class="view-panel" id="products-panel">
+            <div class="page-heading"><div><p class="eyebrow">INVENTORY MANAGEMENT</p><h1>Your products</h1><p class="muted">Manage items and follow their journey across your network.</p></div></div>
+            <div class="products-toolbar"><label class="search-box"><span aria-hidden="true">⌕</span><input id="product-search" type="search" placeholder="Search by name, brand or ID…" aria-label="Search products"></label><select id="status-filter" aria-label="Filter products by status"><option value="all">All statuses</option><option value="confirmed">Confirmed</option><option value="pending">Pending</option><option value="failed">Failed</option></select></div>
+            <div id="all-products" class="product-list"><div class="loading-line"><span class="spinner"></span> Loading your products…</div></div>
+            <section class="section-card create-card" id="create-product-card">
+              <div class="section-heading"><div><p class="eyebrow">GET STARTED</p><h2>Add a product</h2><p class="muted">Create a traceable product record and anchor its fingerprint.</p></div><span class="form-step">01 <i>/</i> 01</span></div>
+              <form id="product-form" class="product-form">
+                <div class="form-row"><div><label for="product-name">Product name</label><input id="product-name" name="name" required maxlength="200" placeholder="e.g. Organic Matcha Tea"></div><div><label for="product-brand">Brand</label><input id="product-brand" name="brand" required maxlength="100" placeholder="e.g. Greenfield Co."></div></div>
+                <label for="product-attributes">Product details <span class="optional">(optional JSON)</span></label>
+                <textarea id="product-attributes" name="attributes" rows="3" placeholder='{"batch": "B-2048", "origin": "Kyoto, Japan"}'></textarea>
+                <div class="form-footer"><p>Details are included in the product’s integrity fingerprint.</p><button class="button button-primary" type="submit">Create product <span aria-hidden="true">→</span></button></div>
+              </form>
+              <p id="manufacturer-note" class="role-note hidden">Only manufacturer accounts can create products. You can still view, verify, and transfer products you own.</p>
+            </section>
+          </section>
+
+          <section class="view-panel" id="verify-panel">
+            <div class="page-heading"><div><p class="eyebrow">PUBLIC VERIFICATION</p><h1>Check its origin.</h1><p class="muted">Enter a product ID to check its blockchain record and scan activity.</p></div></div>
+            <section class="verify-card">
+              <div class="verify-art" aria-hidden="true"><div class="verify-ring ring-a"></div><div class="verify-ring ring-b"></div><div class="verify-core"><svg viewBox="0 0 44 44" fill="none"><path d="M22 4 37 12v20l-15 8L7 32V12l15-8Z" stroke="currentColor" stroke-width="1.5"/><path d="m15 22 5 5 10-11" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div>
+              <div class="verify-content"><span class="verification-pill"><i></i> PUBLIC CHECK</span><h2>Is this product authentic?</h2><p>Run a live check against its registered record and recent scan signals.</p>
+                <form id="verify-form" class="verify-form"><label class="sr-only" for="verify-id">Product ID</label><input id="verify-id" required placeholder="Paste or scan a product ID"><button class="button button-primary" type="submit">Verify <span aria-hidden="true">→</span></button></form>
+                <p class="field-hint">The product ID is printed on the product’s QR code.</p>
+              </div>
+            </section>
+            <div id="verify-result" class="verify-result hidden" aria-live="polite"></div>
+            <section class="verification-guide"><div class="guide-icon">i</div><div><b>What does this check look for?</b><p>Record integrity, chain confirmation, suspicious custody history, and unusual QR scan activity.</p></div></section>
+          </section>
+        </div>
+      </section>
+
+      <section class="public-verify-link" id="public-verify-link"><span>Have a product to check?</span><button type="button" id="public-verify-button">Verify authenticity <span aria-hidden="true">→</span></button></section>
+    </main>
+
+    <dialog id="transfer-dialog" class="dialog">
+      <form id="transfer-form" method="dialog">
+        <div class="dialog-head"><div><p class="eyebrow">CUSTODY HANDOFF</p><h2>Transfer product</h2></div><button class="icon-button" id="close-dialog" type="button" aria-label="Close dialog">×</button></div>
+        <p id="transfer-product-name" class="muted"></p><input id="transfer-product-id" type="hidden">
+        <label for="transfer-action">Handoff stage</label><select id="transfer-action" required><option value="SHIPPED">Shipped</option><option value="RECEIVED">Received</option><option value="MANUFACTURED">Manufactured</option></select>
+        <label for="transfer-party">New owner’s user ID</label><input id="transfer-party" required placeholder="Ask the recipient for their account ID">
+        <label for="transfer-location">Location <span class="optional">(optional)</span></label><input id="transfer-location" placeholder="e.g. Osaka distribution center">
+        <label for="transfer-notes">Notes <span class="optional">(optional)</span></label><textarea id="transfer-notes" rows="2" placeholder="Add context for this handoff"></textarea>
+        <div class="dialog-actions"><button class="button button-quiet" id="cancel-transfer" type="button">Cancel</button><button class="button button-primary" type="submit">Record handoff <span aria-hidden="true">→</span></button></div>
+      </form>
+    </dialog>
+    <dialog id="history-dialog" class="dialog history-dialog">
+      <div class="dialog-head"><div><p class="eyebrow">PRODUCT JOURNEY</p><h2 id="history-title">Custody history</h2></div><button class="icon-button" data-close-history type="button" aria-label="Close dialog">×</button></div>
+      <div id="history-content" class="history-content"></div>
+    </dialog>
+    <dialog id="public-verify-dialog" class="dialog public-verify-dialog">
+      <div class="dialog-head"><div><p class="eyebrow">PUBLIC VERIFICATION</p><h2>Check product authenticity</h2></div><button class="icon-button" data-close-public-verify type="button" aria-label="Close dialog">×</button></div>
+      <form id="public-verify-form" class="verify-form">
+        <label class="sr-only" for="public-verify-id">Product ID</label>
+        <input id="public-verify-id" required placeholder="Paste or scan a product ID">
+        <button class="button button-primary" type="submit">Verify <span aria-hidden="true">→</span></button>
+      </form>
+      <div id="public-verify-result" class="verify-result hidden" aria-live="polite"></div>
+      <p class="field-hint">This public check does not require an account.</p>
+    </dialog>
+    <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+    <footer><span>© Origin Supply Chain</span><span>Built for a more transparent world <i>✳</i></span></footer>
+  </body>
+</html>
