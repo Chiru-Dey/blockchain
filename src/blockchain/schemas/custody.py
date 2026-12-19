@@ -18,7 +18,7 @@ class PaginatedResponse(BaseModel, Generic[T]):
 class CustodyTransferRequest(BaseModel):
     product_id: str
     action: CustodyAction
-    to_party_id: str  # The new owner's user ID
+    to_party_id: str | None = None  # Required for SHIPPED/SOLD, ignored for RECEIVED
     location: str | None = None
     notes: str | None = None
 

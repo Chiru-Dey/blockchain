@@ -137,11 +137,13 @@ async def get_product_history(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Product not found")
 
     skip = (page - 1) * page_size
+    # Fetch page_size + 1 to detect if there are more pages
     events = await CustodyEvent.find(
         CustodyEvent.product_id == product_id
-    ).sort(CustodyEvent.created_at).skip(skip).limit(page_size).to_list()
+    ).sort(CustodyEvent.created_at).skip(skip).limit(page_size + 1).to_list()
 
-    items = [_to_out(e) for e in events]
+    has_more = len(events) > page_size
+    items = [_to_out(e) for e in events[:page_size]]
     return PaginatedResponse[
         CustodyEventOut
-    ](items=items, page=page, page_size=page_size, has_more=len(items) == page_size)
+    ](items=items, page=page, page_size=page_size, has_more=has_more)

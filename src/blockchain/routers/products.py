@@ -46,13 +46,18 @@ async def create_product(
 ) -> ProductOut:
     pid = uuid4().hex
     product_id_hash = product_key(pid)
-    data_hash = canonical_hash({
-        "product_id": pid,
-        "name": body.name,
-        "brand": body.brand,
-        "attributes": body.attributes,
-        "owner_id": user.id,
-    })
+
+    # Build a transient product to compute the canonical hash via shared logic
+    transient = Product(
+        id=pid,
+        product_id_hash=product_id_hash,
+        name=body.name,
+        brand=body.brand,
+        attributes=body.attributes,
+        owner_id=user.id,
+        data_hash="placeholder",
+    )
+    data_hash = canonical_hash(product_payload(transient))
 
     product = Product(
         id=pid,
@@ -86,21 +91,23 @@ async def list_products(
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> PaginatedResponse[ProductOut]:
     skip = (page - 1) * page_size
+    # Fetch page_size + 1 to detect if there are more pages
     products = await (
         Product.find(Product.owner_id == user.id)
         .sort(-Product.created_at)
         .skip(skip)
-        .limit(page_size)
+        .limit(page_size + 1)
         .to_list()
     )
-    items = [_to_out(p) for p in products]
-    return PaginatedResponse[ProductOut](items=items, page=page, page_size=page_size, has_more=len(items) == page_size)
+    has_more = len(products) > page_size
+    items = [_to_out(p) for p in products[:page_size]]
+    return PaginatedResponse[ProductOut](items=items, page=page, page_size=page_size, has_more=has_more)
 
 
 @router.get("/{product_id}", response_model=ProductOut)
 async def get_product(product_id: str, user: CurrentUser) -> ProductOut:
     p = await Product.get(product_id)
-    if p is None:
+    if p is None or p.owner_id != user.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Product not found")
     return _to_out(p)
 
@@ -108,7 +115,7 @@ async def get_product(product_id: str, user: CurrentUser) -> ProductOut:
 @router.get("/{product_id}/integrity", response_model=IntegrityOut)
 async def integrity(product_id: str, user: CurrentUser) -> IntegrityOut:
     p = await Product.get(product_id)
-    if p is None:
+    if p is None or p.owner_id != user.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Product not found")
     recomputed = canonical_hash(product_payload(p))
     return IntegrityOut(

@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
+import uuid
 
 import jwt
 from fastapi import Depends, HTTPException, status
@@ -28,7 +29,12 @@ def create_access_token(user: User) -> str:
     expire = datetime.now(UTC) + timedelta(
         minutes=settings.access_token_expire_minutes
     )
-    payload = {"sub": user.id, "role": user.role.value, "exp": expire}
+    payload = {
+        "sub": user.id,
+        "role": user.role.value,
+        "exp": expire,
+        "jti": uuid.uuid4().hex,  # unique token ID for concurrent login differentiation
+    }
     return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
 
 

@@ -11,6 +11,7 @@ class CustodyAction(str, Enum):
     MANUFACTURED = "MANUFACTURED"
     SHIPPED = "SHIPPED"
     RECEIVED = "RECEIVED"
+    SOLD = "SOLD"
 
 
 class TxStatus(str, Enum):
