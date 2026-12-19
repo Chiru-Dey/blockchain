@@ -13,9 +13,12 @@ router = APIRouter(prefix="/custody", tags=["custody"])
 
 # Allow ALL roles to transfer (manufacturer ships, distributor transfers, retailer sells)
 AnyRole = Annotated[User, Depends(require_roles(
-    UserRole.MANUFACTURER, UserRole.DISTRIBUTOR, UserRole.RETAILER
+    UserRole.MANUFACTURER, 
+    UserRole.WHOLESALER,
+    UserRole.DISTRIBUTOR, 
+    UserRole.RETAILER, 
+    UserRole.CUSTOMER
 ))]
-
 
 def _to_out(e: CustodyEvent) -> CustodyEventOut:
     return CustodyEventOut(
@@ -48,17 +51,26 @@ async def transfer_product(
     user: AnyRole,
     background_tasks: BackgroundTasks,
 ) -> CustodyEventOut:
-    """Transfer product custody to another party.
-
-    Any authenticated user can transfer, but they must currently own the product.
-    """
     product = await Product.get(body.product_id)
     if product is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Product not found")
-    if product.owner_id != user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "You don't own this product")
+    
+    # 1. Logic for RECEIVED (Acknowledgement)
+    if body.action.value == "RECEIVED":
+        # Security: Only the current owner can mark as received
+        if product.owner_id != user.id:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the current owner can mark as received.")
+        # Note: We do NOT change product.owner_id here. Ownership is already with the user.
+        
+    # 2. Logic for SHIPPED / SOLD (Transfer)
+    else:
+        if not body.to_party_id:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "to_party_id is required for shipping/selling.")
+        # Transfer ownership to the new party
+        product.owner_id = body.to_party_id
+        await product.save()
 
-    # Build the event payload
+    # 3. Build the event payload (Same for both)
     event_id = uuid4().hex
     event_payload = {
         "event_id": event_id,
@@ -71,7 +83,7 @@ async def transfer_product(
     }
     event_hash = canonical_hash(event_payload)
 
-    # Create the custody event
+    # 4. Create the custody event
     event = CustodyEvent(
         id=event_id,
         product_id=product.id,
@@ -85,11 +97,7 @@ async def transfer_product(
     )
     await event.insert()
 
-    # Update product ownership (transfer to the new party)
-    product.owner_id = body.to_party_id
-    await product.save()
-
-    # Send to chain
+    # 5. Send to chain
     try:
         tx_hash = await chain.register_custody_event_on_chain(
             product.product_id_hash, event_hash
@@ -102,6 +110,7 @@ async def transfer_product(
         logging.getLogger(__name__).error(f"Custody chain tx failed: {e}")
         event.tx_status = TxStatus.FAILED
         await event.save()
+        
     return _to_out(event)
 
 
