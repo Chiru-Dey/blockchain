@@ -19,16 +19,23 @@ from blockchain.security import CurrentUser, require_roles
 from blockchain.services import chain
 from blockchain.services.hashing import canonical_hash
 
+
 router = APIRouter(prefix="/custody", tags=["custody"])
 
-# Allow ALL roles to transfer (manufacturer ships, distributor transfers, retailer sells)
-AnyRole = Annotated[User, Depends(require_roles(
-    UserRole.MANUFACTURER, 
-    UserRole.WHOLESALER,
-    UserRole.DISTRIBUTOR, 
-    UserRole.RETAILER, 
-    UserRole.CUSTOMER
-))]
+# Allow ALL B2B roles to transfer (manufacturer ships, wholesaler/distributor/retailer transfer, customer receives)
+AnyRole = Annotated[
+    User,
+    Depends(
+        require_roles(
+            UserRole.MANUFACTURER,
+            UserRole.WHOLESALER,
+            UserRole.DISTRIBUTOR,
+            UserRole.RETAILER,
+            UserRole.CUSTOMER,
+        )
+    ),
+]
+
 
 def _to_out(e: CustodyEvent) -> CustodyEventOut:
     return CustodyEventOut(
@@ -47,40 +54,62 @@ def _to_out(e: CustodyEvent) -> CustodyEventOut:
 
 
 async def _confirm_custody_event(event_id: str, tx_hash: str) -> None:
-    """Background task: wait for tx to be mined, then update status."""
-    success = await chain.confirm_transaction(tx_hash)
-    new_status = TxStatus.CONFIRMED if success else TxStatus.FAILED
-    await CustodyEvent.find_one(CustodyEvent.id == event_id).update(
-        {"$set": {"tx_status": new_status.value}}
-    )
+    """Background task: wait for on-chain confirmation, then update status."""
+    try:
+        await chain.wait_for_receipt(tx_hash)
+        event = await CustodyEvent.get(event_id)
+        if event is not None:
+            event.tx_status = TxStatus.CONFIRMED
+            await event.save()
+    except Exception as e:
+        import logging
+
+        logging.getLogger(__name__).error(
+            f"Failed to confirm custody event {event_id}: {e}"
+        )
+        event = await CustodyEvent.get(event_id)
+        if event is not None:
+            event.tx_status = TxStatus.FAILED
+            await event.save()
 
 
-@router.post("/transfer", response_model=CustodyEventOut, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/transfer", response_model=CustodyEventOut, status_code=status.HTTP_201_CREATED
+)
 async def transfer_product(
     body: CustodyTransferRequest,
     user: AnyRole,
     background_tasks: BackgroundTasks,
 ) -> CustodyEventOut:
+    """Transfer product custody to another party.
+
+    Any authenticated user can transfer, but they must currently own the product.
+    RECEIVED actions do not change ownership (the receiver already owns it).
+    SHIPPED/SOLD actions require a to_party_id and transfer ownership.
+    """
     product = await Product.get(body.product_id)
     if product is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Product not found")
-    
-    # 1. Logic for RECEIVED (Acknowledgement)
+
+    # RECEIVED branch: only the current owner can acknowledge receipt; ownership stays put
     if body.action.value == "RECEIVED":
-        # Security: Only the current owner can mark as received
         if product.owner_id != user.id:
-            raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the current owner can mark as received.")
-        # Note: We do NOT change product.owner_id here. Ownership is already with the user.
-        
-    # 2. Logic for SHIPPED / SOLD (Transfer)
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                "Only the current owner can mark as received.",
+            )
+        # Do NOT change product.owner_id here
     else:
+        # SHIPPED / SOLD branch: must specify a recipient; ownership transfers
         if not body.to_party_id:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "to_party_id is required for shipping/selling.")
-        # Transfer ownership to the new party
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                "to_party_id is required for SHIPPED/SOLD",
+            )
         product.owner_id = body.to_party_id
         await product.save()
 
-    # 3. Build the event payload (Same for both)
+    # Build the event payload
     event_id = uuid4().hex
     event_payload = {
         "event_id": event_id,
@@ -93,7 +122,7 @@ async def transfer_product(
     }
     event_hash = canonical_hash(event_payload)
 
-    # 4. Create the custody event
+    # Create the custody event
     event = CustodyEvent(
         id=event_id,
         product_id=product.id,
@@ -107,7 +136,7 @@ async def transfer_product(
     )
     await event.insert()
 
-    # 5. Send to chain
+    # Send to chain
     try:
         tx_hash = await chain.register_custody_event_on_chain(
             product.product_id_hash, event_hash
@@ -117,14 +146,17 @@ async def transfer_product(
         background_tasks.add_task(_confirm_custody_event, event.id, tx_hash)
     except Exception as e:
         import logging
+
         logging.getLogger(__name__).error(f"Custody chain tx failed: {e}")
         event.tx_status = TxStatus.FAILED
         await event.save()
-        
+
     return _to_out(event)
 
 
-@router.get("/{product_id}/history", response_model=PaginatedResponse[CustodyEventOut])
+@router.get(
+    "/{product_id}/history", response_model=PaginatedResponse[CustodyEventOut]
+)
 async def get_product_history(
     product_id: str,
     user: CurrentUser,
@@ -138,12 +170,16 @@ async def get_product_history(
 
     skip = (page - 1) * page_size
     # Fetch page_size + 1 to detect if there are more pages
-    events = await CustodyEvent.find(
-        CustodyEvent.product_id == product_id
-    ).sort(CustodyEvent.created_at).skip(skip).limit(page_size + 1).to_list()
+    events = (
+        await CustodyEvent.find(CustodyEvent.product_id == product_id)
+        .sort(CustodyEvent.created_at)
+        .skip(skip)
+        .limit(page_size + 1)
+        .to_list()
+    )
 
     has_more = len(events) > page_size
     items = [_to_out(e) for e in events[:page_size]]
-    return PaginatedResponse[
-        CustodyEventOut
-    ](items=items, page=page, page_size=page_size, has_more=has_more)
+    return PaginatedResponse[CustodyEventOut](
+        items=items, page=page, page_size=page_size, has_more=has_more
+    )
