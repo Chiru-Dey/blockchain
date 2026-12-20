@@ -1,7 +1,9 @@
 """Custody transfer: SHIPPED, RECEIVED, ownership transfer, history, guards."""
 
 import pytest
-from blockchain.models import CustodyAction, Product, UserRole
+from unittest.mock import AsyncMock, patch
+from blockchain.models import CustodyAction, CustodyEvent, Product, TxStatus, UserRole
+from blockchain.services import chain
 
 
 @pytest.mark.usefixtures("manufacturer", "distributor", "wholesaler", "retailer", "customer")
@@ -214,3 +216,152 @@ async def test_received_ignores_to_party_id(client, manufacturer, distributor):
         "product_id": pid, "action": "RECEIVED", "to_party_id": "ignored"
     })
     assert r.status_code == 201
+
+
+# ---------------------------------------------------------------------------
+# Regression tests: custody confirmation must use confirm_transaction,
+# not wait_for_receipt (which does not exist in chain.py).
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_confirm_custody_event_uses_confirm_transaction_not_wait_for_receipt():
+    """Regression test: _confirm_custody_event must call chain.confirm_transaction,
+    never chain.wait_for_receipt (which does not exist and causes AttributeError).
+
+    This guards against the regression introduced in commit 3ef48cd ("fix guard")
+    which swapped confirm_transaction for the nonexistent wait_for_receipt.
+    """
+    event_id = "evt-123"
+    tx_hash = "0x" + "a" * 64
+
+    mock_event = CustodyEvent(
+        id=event_id,
+        product_id="prod-1",
+        action="SHIPPED",
+        actor_id="user-1",
+        actor_role="manufacturer",
+        event_hash="0x" + "b" * 64,
+        tx_hash=tx_hash,
+        tx_status=TxStatus.PENDING,
+    )
+
+    with patch(
+        "blockchain.routers.custody.chain.confirm_transaction",
+        new_callable=AsyncMock,
+    ) as mock_confirm, patch(
+        "blockchain.routers.custody.CustodyEvent.get", new_callable=AsyncMock
+    ) as mock_get, patch(
+        "blockchain.routers.custody.CustodyEvent.save", new_callable=AsyncMock
+    ) as mock_save:
+        mock_confirm.return_value = True
+        mock_get.return_value = mock_event
+
+        from blockchain.routers.custody import _confirm_custody_event
+
+        await _confirm_custody_event(event_id, tx_hash)
+
+        # confirm_transaction must be called with the tx_hash
+        mock_confirm.assert_called_once_with(tx_hash)
+
+        # wait_for_receipt must not exist in the chain module
+        from blockchain.services import chain as chain_module
+
+        assert not hasattr(chain_module, "wait_for_receipt"), (
+            "wait_for_receipt should not exist; "
+            "confirm_transaction should be used instead"
+        )
+
+        # Event status should be updated to CONFIRMED and saved
+        assert mock_event.tx_status == TxStatus.CONFIRMED
+        mock_save.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_confirm_custody_event_marks_failed_on_confirm_false():
+    """If confirm_transaction returns False, the event is marked FAILED."""
+    event_id = "evt-456"
+    tx_hash = "0x" + "c" * 64
+
+    mock_event = CustodyEvent(
+        id=event_id,
+        product_id="prod-1",
+        action="SHIPPED",
+        actor_id="user-1",
+        actor_role="manufacturer",
+        event_hash="0x" + "d" * 64,
+        tx_hash=tx_hash,
+        tx_status=TxStatus.PENDING,
+    )
+
+    with patch(
+        "blockchain.routers.custody.chain.confirm_transaction",
+        new_callable=AsyncMock,
+    ) as mock_confirm, patch(
+        "blockchain.routers.custody.CustodyEvent.get", new_callable=AsyncMock
+    ) as mock_get, patch(
+        "blockchain.routers.custody.CustodyEvent.save", new_callable=AsyncMock
+    ) as mock_save:
+        mock_confirm.return_value = False
+        mock_get.return_value = mock_event
+
+        from blockchain.routers.custody import _confirm_custody_event
+
+        await _confirm_custody_event(event_id, tx_hash)
+
+        mock_confirm.assert_called_once_with(tx_hash)
+        assert mock_event.tx_status == TxStatus.FAILED
+        mock_save.assert_called_once()
+
+
+@pytest.mark.usefixtures("manufacturer", "distributor")
+async def test_full_custody_transfer_with_mocked_chain(client, manufacturer, distributor):
+    """End-to-end custody transfer with chain service mocked.
+
+    This catches the wait_for_receipt regression at the HTTP layer:
+    if _confirm_custody_event calls a nonexistent function, the background
+    task fails and the product never reaches CONFIRMED state.
+    """
+    mfg_user, mfg_headers = manufacturer
+    dist_user, dist_headers = distributor
+
+    # Manufacturer creates a product
+    r = await client.post("/products", headers=mfg_headers, json={
+        "name": "Drug X", "brand": "Acme", "attributes": {"batch": "B1"}
+    })
+    assert r.status_code == 201
+    pid = r.json()["id"]
+
+    # Mock both chain registration and confirmation so no real blockchain is needed
+    with patch(
+        "blockchain.routers.custody.chain.register_custody_event_on_chain",
+        new_callable=AsyncMock,
+        return_value="0x" + "e" * 64,
+    ), patch(
+        "blockchain.routers.custody.chain.confirm_transaction",
+        new_callable=AsyncMock,
+        return_value=True,
+    ):
+        # Manufacturer ships to distributor
+        r = await client.post("/custody/transfer", headers=mfg_headers, json={
+            "product_id": pid,
+            "action": "SHIPPED",
+            "to_party_id": dist_user["id"],
+            "location": "Factory Gate",
+            "notes": "First shipment",
+        })
+        assert r.status_code == 201, r.text
+        event = r.json()
+        assert event["action"] == "SHIPPED"
+        assert event["tx_status"] == "pending"
+
+    # Ownership should have transferred to the distributor
+    r = await client.get(f"/products/{pid}", headers=dist_headers)
+    assert r.status_code == 200
+    assert r.json()["owner_id"] == dist_user["id"]
+
+    # The custody event should exist in history
+    r = await client.get(f"/custody/{pid}/history", headers=mfg_headers)
+    assert r.status_code == 200
+    events = r.json()["items"]
+    assert len(events) == 1
+    assert events[0]["action"] == "SHIPPED"
