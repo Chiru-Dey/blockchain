@@ -56,7 +56,7 @@ def _to_out(e: CustodyEvent) -> CustodyEventOut:
 async def _confirm_custody_event(event_id: str, tx_hash: str) -> None:
     """Background task: wait for on-chain confirmation, then update status."""
     try:
-        await chain.wait_for_receipt(tx_hash)
+        await chain.confirm_transaction(tx_hash)
         event = await CustodyEvent.get(event_id)
         if event is not None:
             event.tx_status = TxStatus.CONFIRMED
