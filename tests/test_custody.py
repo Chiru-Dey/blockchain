@@ -1,7 +1,7 @@
 """Custody transfer: SHIPPED, RECEIVED, ownership transfer, history, guards."""
 
 import pytest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 from blockchain.models import CustodyAction, CustodyEvent, Product, TxStatus, UserRole
 from blockchain.services import chain
 
@@ -234,16 +234,9 @@ async def test_confirm_custody_event_uses_confirm_transaction_not_wait_for_recei
     event_id = "evt-123"
     tx_hash = "0x" + "a" * 64
 
-    mock_event = CustodyEvent(
-        id=event_id,
-        product_id="prod-1",
-        action="SHIPPED",
-        actor_id="user-1",
-        actor_role="manufacturer",
-        event_hash="0x" + "b" * 64,
-        tx_hash=tx_hash,
-        tx_status=TxStatus.PENDING,
-    )
+    mock_event = MagicMock()
+    mock_event.tx_status = TxStatus.PENDING
+    mock_event.save = AsyncMock()
 
     with patch(
         "blockchain.routers.custody.chain.confirm_transaction",
@@ -273,7 +266,7 @@ async def test_confirm_custody_event_uses_confirm_transaction_not_wait_for_recei
 
         # Event status should be updated to CONFIRMED and saved
         assert mock_event.tx_status == TxStatus.CONFIRMED
-        mock_save.assert_called_once()
+        mock_event.save.assert_called_once()
 
 
 @pytest.mark.asyncio
@@ -282,16 +275,9 @@ async def test_confirm_custody_event_marks_failed_on_confirm_false():
     event_id = "evt-456"
     tx_hash = "0x" + "c" * 64
 
-    mock_event = CustodyEvent(
-        id=event_id,
-        product_id="prod-1",
-        action="SHIPPED",
-        actor_id="user-1",
-        actor_role="manufacturer",
-        event_hash="0x" + "d" * 64,
-        tx_hash=tx_hash,
-        tx_status=TxStatus.PENDING,
-    )
+    mock_event = MagicMock()
+    mock_event.tx_status = TxStatus.PENDING
+    mock_event.save = AsyncMock()
 
     with patch(
         "blockchain.routers.custody.chain.confirm_transaction",
@@ -310,7 +296,7 @@ async def test_confirm_custody_event_marks_failed_on_confirm_false():
 
         mock_confirm.assert_called_once_with(tx_hash)
         assert mock_event.tx_status == TxStatus.FAILED
-        mock_save.assert_called_once()
+        mock_event.save.assert_called_once()
 
 
 @pytest.mark.usefixtures("manufacturer", "distributor")
