@@ -16,16 +16,15 @@ router = APIRouter(prefix="/users", tags=["users"])
     summary="List all users (for shipping recipient dropdown)",
 )
 async def list_users(
+    user: CurrentUser,
     q: Annotated[
         str | None,
         Query(
-            default=None,
             max_length=50,
             description="Optional username substring filter (case-insensitive). "
             "Omit to return all users so the frontend can filter client-side.",
         ),
-    ],
-    user: CurrentUser,
+    ] = None,
 ) -> list[UserOut]:
     """List users for the shipping recipient dropdown.
 
