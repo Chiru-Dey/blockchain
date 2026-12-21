@@ -60,9 +60,11 @@ async def test_register_product_on_chain_success():
 @pytest.mark.asyncio
 async def test_register_product_on_chain_no_contract_raises():
     """RuntimeError if contract not configured."""
-    with patch("blockchain.services.chain.contract", None):
-        with pytest.raises(RuntimeError, match="Contract address not configured"):
-            await chain.register_product_on_chain("0x" + "1" * 64, "0x" + "2" * 64)
+    with (
+        patch("blockchain.services.chain.contract", None),
+        pytest.raises(RuntimeError, match="Contract address not configured"),
+    ):
+        await chain.register_product_on_chain("0x" + "1" * 64, "0x" + "2" * 64)
 
 
 @pytest.mark.asyncio
@@ -157,9 +159,11 @@ async def test_confirm_transaction_exception():
         side_effect=Exception("network error")
     )
 
-    with patch("blockchain.services.chain.w3", mock_w3):
-        with pytest.raises(Exception, match="network error"):
-            await chain.confirm_transaction("0x" + "a" * 64)
+    with (
+        patch("blockchain.services.chain.w3", mock_w3),
+        pytest.raises(Exception, match="network error"),
+    ):
+        await chain.confirm_transaction("0x" + "a" * 64)
 
 
 @pytest.mark.asyncio

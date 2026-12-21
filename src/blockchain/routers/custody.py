@@ -1,3 +1,4 @@
+import logging
 from typing import Annotated
 from uuid import uuid4
 
@@ -62,10 +63,9 @@ async def _confirm_custody_event(event_id: str, tx_hash: str) -> None:
     """
     try:
         success = await chain.confirm_transaction(tx_hash)
-    except Exception as e:
-        import logging
-
-        logging.getLogger(__name__).error(
+    except Exception as e:  # noqa: BLE001 — transient RPC errors of any type; leave PENDING
+        logger = logging.getLogger(__name__)
+        logger.error(
             f"Transient error confirming custody event {event_id} tx {tx_hash}: {e}"
         )
         return  # leave tx_status as PENDING for reconciler retry
@@ -158,10 +158,9 @@ async def transfer_product(
         event.tx_hash = tx_hash
         await event.save()
         background_tasks.add_task(_confirm_custody_event, event.id, tx_hash)
-    except Exception as e:
-        import logging
-
-        logging.getLogger(__name__).error(f"Custody chain tx failed: {e}")
+    except Exception as e:  # noqa: BLE001 — any chain submission failure marks FAILED
+        logger = logging.getLogger(__name__)
+        logger.error(f"Custody chain tx failed: {e}")
         event.tx_status = TxStatus.FAILED
         await event.save()
 
@@ -241,12 +240,9 @@ async def retry_custody_event(
             event.tx_status = TxStatus.PENDING
             await event.save()
             background_tasks.add_task(_confirm_custody_event, event.id, tx_hash)
-        except Exception as e:
-            import logging
-
-            logging.getLogger(__name__).error(
-                f"Custody event {event_id} retry registration failed: {e}"
-            )
+        except Exception as e:  # noqa: BLE001 — any chain submission failure marks FAILED
+            logger = logging.getLogger(__name__)
+            logger.error(f"Custody event {event_id} retry registration failed: {e}")
             event.tx_status = TxStatus.FAILED
             await event.save()
 

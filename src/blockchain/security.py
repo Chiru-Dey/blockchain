@@ -1,6 +1,6 @@
+import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
-import uuid
 
 import jwt
 from fastapi import Depends, HTTPException, Request, Response, status

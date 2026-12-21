@@ -36,7 +36,6 @@ class Settings(BaseSettings):
     # CORS (comma-separated)
     cors_origins: str = "http://localhost:5173,http://localhost:3000,https://blockchain-api-pgiv.onrender.com"
 
-
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]

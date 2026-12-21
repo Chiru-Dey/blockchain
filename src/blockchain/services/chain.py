@@ -3,6 +3,8 @@ import json
 import logging
 from pathlib import Path
 
+logger = logging.getLogger(__name__)
+
 from web3 import AsyncHTTPProvider, AsyncWeb3
 from web3.contract import AsyncContract
 from web3.exceptions import TransactionNotFound
@@ -97,7 +99,7 @@ async def register_product_on_chain(product_id_hash: str, data_hash: str) -> str
         tx_hash = await w3.eth.send_raw_transaction(signed_tx.raw_transaction)
         return tx_hash.hex()
     except Exception as e:
-        logging.error(f"Chain registration failed: {e}")
+        logger.error(f"Chain registration failed: {e}")
         raise
 
 
@@ -113,7 +115,7 @@ async def register_custody_event_on_chain(product_id_hash: str, event_hash: str)
         tx_hash = await w3.eth.send_raw_transaction(signed_tx.raw_transaction)
         return tx_hash.hex()
     except Exception as e:
-        logging.error(f"Custody event registration failed: {e}")
+        logger.error(f"Custody event registration failed: {e}")
         raise
 
 
@@ -148,8 +150,9 @@ async def reconcile_pending_products():
             continue
         try:
             success = await confirm_transaction(p.tx_hash)
-        except Exception:
+        except Exception as e:  # noqa: BLE001 — transient RPC errors; leave PENDING
             # Transient error — leave as PENDING, retry next pass.
+            logger.warning(f"Transient error reconciling product {p.id}: {e}")
             continue
         new_status = TxStatus.CONFIRMED if success else TxStatus.FAILED
         if p.tx_status != new_status:
@@ -170,7 +173,7 @@ async def reconcile_pending_products():
             p.tx_status = TxStatus.PENDING
             await p.save()
             print(f"[Reconciler] Product {p.id} re-registered, tx={tx_hash}")
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 — any re-registration failure is logged
             msg = str(e).lower()
             if "already registered" in msg:
                 # Earlier attempt landed on-chain; verify the hash matches.
@@ -199,5 +202,5 @@ async def get_on_chain_product_hash(product_id_hash: str) -> str | None:
         return (
             on_chain_hash.hex() if hasattr(on_chain_hash, "hex") else str(on_chain_hash)
         )
-    except Exception:
+    except Exception:  # noqa: BLE001 — chain read failure degrades to None
         return None

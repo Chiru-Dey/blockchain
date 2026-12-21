@@ -12,7 +12,7 @@ async def health() -> dict:
         if db.client is not None:
             await db.client.admin.command("ping")
             db_ok = True
-    except Exception:
+    except Exception:  # noqa: BLE001 — degrade gracefully when DB is unreachable
         db_ok = False
 
     return {

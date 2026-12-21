@@ -1,3 +1,4 @@
+import logging
 from typing import Annotated
 from uuid import uuid4
 
@@ -44,10 +45,9 @@ async def _confirm_and_update(product_id: str, tx_hash: str) -> None:
     """
     try:
         success = await chain.confirm_transaction(tx_hash)
-    except Exception as e:
-        import logging
-
-        logging.getLogger(__name__).error(
+    except Exception as e:  # noqa: BLE001 — transient RPC errors; leave PENDING
+        logger = logging.getLogger(__name__)
+        logger.error(
             f"Transient error confirming product {product_id} tx {tx_hash}: {e}"
         )
         return  # leave tx_status as PENDING for reconciler retry
@@ -95,10 +95,9 @@ async def create_product(
         product.tx_hash = tx_hash
         await product.save()
         background_tasks.add_task(_confirm_and_update, product.id, tx_hash)
-    except Exception as e:
-        import logging
-
-        logging.getLogger(__name__).error(f"Product chain tx failed: {e}")
+    except Exception as e:  # noqa: BLE001 — any chain submission failure marks FAILED
+        logger = logging.getLogger(__name__)
+        logger.error(f"Product chain tx failed: {e}")
         product.tx_status = TxStatus.FAILED
         await product.save()
     return _to_out(product)
@@ -191,12 +190,9 @@ async def retry_product(
             p.tx_status = TxStatus.PENDING
             await p.save()
             background_tasks.add_task(_confirm_and_update, product_id, tx_hash)
-        except Exception as e:
-            import logging
-
-            logging.getLogger(__name__).error(
-                f"Product {product_id} retry registration failed: {e}"
-            )
+        except Exception as e:  # noqa: BLE001 — any chain submission failure marks FAILED
+            logger = logging.getLogger(__name__)
+            logger.error(f"Product {product_id} retry registration failed: {e}")
             p.tx_status = TxStatus.FAILED
             await p.save()
 

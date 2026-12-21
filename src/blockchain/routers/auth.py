@@ -3,18 +3,18 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 
-from blockchain.rate_limit import limiter
 from blockchain.models import User
+from blockchain.rate_limit import limiter
 from blockchain.schemas.auth import RegisterRequest, UserOut
 from blockchain.security import (
     DUMMY_HASH,
     CurrentUser,
+    _clear_auth_cookie,
+    _set_auth_cookie,
     create_access_token,
     hash_password,
     revoke_token,
     verify_password,
-    _set_auth_cookie,
-    _clear_auth_cookie,
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])

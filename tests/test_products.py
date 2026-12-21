@@ -101,15 +101,11 @@ async def test_list_products_cross_user_isolation(client, manufacturer):
 
     # mfg1 creates a product (switch back to mfg1's cookie)
     client.cookies.set("access_token", mfg1_cookie)
-    await client.post(
-        "/products", json={"name": "MFG1 Drug", "brand": "B"}
-    )
+    await client.post("/products", json={"name": "MFG1 Drug", "brand": "B"})
 
     # mfg2 creates a product (switch to mfg2's cookie)
     client.cookies.set("access_token", mfg2_cookie)
-    await client.post(
-        "/products", json={"name": "MFG2 Drug", "brand": "B"}
-    )
+    await client.post("/products", json={"name": "MFG2 Drug", "brand": "B"})
 
     # mfg1 lists products (switch back to mfg1's cookie)
     client.cookies.set("access_token", mfg1_cookie)

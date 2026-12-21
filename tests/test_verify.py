@@ -137,9 +137,7 @@ async def test_verify_tampered_hash_mismatch(client, manufacturer):
     """Hash mismatch -> TAMPERED."""
     _, token = manufacturer
     await authed(client, token)
-    r = await client.post(
-        "/products", json={"name": "Drug B", "brand": "Acme"}
-    )
+    r = await client.post("/products", json={"name": "Drug B", "brand": "Acme"})
     assert r.status_code == 201, r.text
     pid = r.json()["id"]
 
@@ -193,9 +191,7 @@ async def test_verify_no_chain_data_unknown(client, manufacturer):
     """No contract/chain data -> UNKNOWN."""
     _, token = manufacturer
     await authed(client, token)
-    r = await client.post(
-        "/products", json={"name": "Drug C", "brand": "Acme"}
-    )
+    r = await client.post("/products", json={"name": "Drug C", "brand": "Acme"})
     assert r.status_code == 201, r.text
     pid = r.json()["id"]
 
@@ -247,11 +243,9 @@ async def test_verify_no_chain_data_unknown(client, manufacturer):
 async def test_verify_cloned_qr_flag(client, manufacturer, distributor):
     """Multiple scans from different IPs in short time -> CLONED_QR."""
     _, mfg_token = manufacturer
-    _dist_user, dist_token = distributor
+    _dist_user, _dist_token = distributor
     await authed(client, mfg_token)
-    r = await client.post(
-        "/products", json={"name": "Drug D", "brand": "Acme"}
-    )
+    r = await client.post("/products", json={"name": "Drug D", "brand": "Acme"})
     assert r.status_code == 201, r.text
     pid = r.json()["id"]
 
@@ -315,11 +309,9 @@ async def test_verify_cloned_qr_flag(client, manufacturer, distributor):
 async def test_verify_impossible_geo_jump(client, manufacturer, distributor):
     """Two scans far apart in <10min -> IMPOSSIBLE_GEO_JUMP."""
     _, mfg_token = manufacturer
-    _dist_user, dist_token = distributor
+    _dist_user, _dist_token = distributor
     await authed(client, mfg_token)
-    r = await client.post(
-        "/products", json={"name": "Drug E", "brand": "Acme"}
-    )
+    r = await client.post("/products", json={"name": "Drug E", "brand": "Acme"})
     assert r.status_code == 201, r.text
     pid = r.json()["id"]
 
@@ -380,9 +372,7 @@ async def test_verify_no_custody_history_flag(client, manufacturer):
     """Product with no custody events -> NO_CUSTODY_HISTORY."""
     _, token = manufacturer
     await authed(client, token)
-    r = await client.post(
-        "/products", json={"name": "Drug F", "brand": "Acme"}
-    )
+    r = await client.post("/products", json={"name": "Drug F", "brand": "Acme"})
     assert r.status_code == 201, r.text
     pid = r.json()["id"]
 
@@ -407,11 +397,9 @@ async def test_verify_no_custody_history_flag(client, manufacturer):
 async def test_verify_premature_scan_flag(client, manufacturer, distributor):
     """Last custody event is SHIPPED (not RECEIVED) -> PREMATURE_SCAN."""
     _, mfg_token = manufacturer
-    _dist_user, dist_token = distributor
+    _dist_user, _dist_token = distributor
     await authed(client, mfg_token)
-    r = await client.post(
-        "/products", json={"name": "Drug G", "brand": "Acme"}
-    )
+    r = await client.post("/products", json={"name": "Drug G", "brand": "Acme"})
     assert r.status_code == 201, r.text
     pid = r.json()["id"]
 
@@ -466,9 +454,7 @@ async def test_verify_logs_scan(client, manufacturer):
     """Verify endpoint creates ScanLog entry."""
     _, token = manufacturer
     await authed(client, token)
-    r = await client.post(
-        "/products", json={"name": "Drug H", "brand": "Acme"}
-    )
+    r = await client.post("/products", json={"name": "Drug H", "brand": "Acme"})
     assert r.status_code == 201, r.text
     pid = r.json()["id"]
 
@@ -524,9 +510,7 @@ async def test_verify_pagination(client, manufacturer):
     """History pagination works."""
     _, token = manufacturer
     await authed(client, token)
-    r = await client.post(
-        "/products", json={"name": "Drug I", "brand": "Acme"}
-    )
+    r = await client.post("/products", json={"name": "Drug I", "brand": "Acme"})
     assert r.status_code == 201, r.text
     pid = r.json()["id"]
 

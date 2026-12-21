@@ -74,17 +74,12 @@ async def client(db) -> AsyncGenerator[AsyncClient, None]:
     async def test_init_db():
         from blockchain.models import CustodyEvent, Product, ScanLog, User
 
-        global db_client
-        db_client = test_client
         await init_beanie(
             database=test_client[TEST_DB_NAME],
             document_models=[User, Product, CustodyEvent, ScanLog, RevokedToken],
         )
 
     async def test_close_db():
-        global db_client
-        if db_client is not None:
-            db_client.close()
         await test_client.close()
 
     # Monkey-patch the db module

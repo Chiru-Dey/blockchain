@@ -116,9 +116,7 @@ async def test_received_by_non_owner_403(client, manufacturer, distributor):
 
 
 @pytest.mark.usefixtures("manufacturer", "distributor", "wholesaler")
-async def test_multi_hop_custody_chain(
-    client, manufacturer, distributor, wholesaler
-):
+async def test_multi_hop_custody_chain(client, manufacturer, distributor, wholesaler):
     """Full chain: Manufacturer -> Distributor -> Wholesaler."""
     _mfg_user, mfg_token = manufacturer
     dist_user, dist_token = distributor
@@ -253,9 +251,7 @@ async def test_transfer_nonexistent_product_404(client, manufacturer):
 async def test_shipped_requires_to_party_id(client, manufacturer, distributor):
     _, token = manufacturer
     await authed(client, token)
-    r = await client.post(
-        "/products", json={"name": "Drug G", "brand": "Acme"}
-    )
+    r = await client.post("/products", json={"name": "Drug G", "brand": "Acme"})
     pid = r.json()["id"]
     await authed(client, token)
     r = await client.post(
@@ -324,9 +320,7 @@ async def test_confirm_custody_event_uses_confirm_transaction_not_wait_for_recei
         patch(
             "blockchain.routers.custody.CustodyEvent.get", new_callable=AsyncMock
         ) as mock_get,
-        patch(
-            "blockchain.routers.custody.CustodyEvent.save", new_callable=AsyncMock
-        ),
+        patch("blockchain.routers.custody.CustodyEvent.save", new_callable=AsyncMock),
     ):
         mock_confirm.return_value = True
         mock_get.return_value = mock_event
@@ -369,9 +363,7 @@ async def test_confirm_custody_event_marks_failed_on_confirm_false():
         patch(
             "blockchain.routers.custody.CustodyEvent.get", new_callable=AsyncMock
         ) as mock_get,
-        patch(
-            "blockchain.routers.custody.CustodyEvent.save", new_callable=AsyncMock
-        ),
+        patch("blockchain.routers.custody.CustodyEvent.save", new_callable=AsyncMock),
     ):
         mock_confirm.return_value = False
         mock_get.return_value = mock_event
