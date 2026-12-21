@@ -113,6 +113,7 @@ uv run pytest -v
 | `POST` | `/auth/register` | Public | Register a new user (Manufacturer, Distributor, or Retailer) |
 | `POST` | `/auth/login` | Public | Authenticate and receive a JWT token |
 | `GET` | `/auth/me` | Any User | Get current user profile |
+| `GET` | `/users?q=` | Any User | List all users (for shipping recipient dropdown). Optional `q` filters by username substring (case-insensitive). |
 | `POST` | `/products` | Manufacturer | Create a product and anchor its hash on-chain |
 | `GET` | `/products` | Any User | List products owned by the current user |
 | `GET` | `/products/{id}` | Any User | Get product details and current blockchain status |
