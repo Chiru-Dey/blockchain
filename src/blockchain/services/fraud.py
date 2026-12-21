@@ -37,15 +37,14 @@ async def evaluate_fraud(product: Product, on_chain_hash: str | None) -> dict:
     if last_event is None:
         flags.append("NO_CUSTODY_HISTORY")
         if status == "GENUINE": status = "SUSPICIOUS"
-    elif last_event.action.value not in ["RECEIVED", "SOLD"]:
+    elif getattr(last_event.action, "value", last_event.action) not in ["RECEIVED", "SOLD"]:
         flags.append("PREMATURE_SCAN")
         if status == "GENUINE": status = "SUSPICIOUS"
 
     # 3. CLONED_QR (Mass Scanning)
     one_hour_ago = datetime.now(UTC) - timedelta(hours=1)
     recent_scans = await ScanLog.find(
-        ScanLog.product_id == product.id,
-        ScanLog.created_at >= one_hour_ago,
+        {"product_id": product.id, "created_at": {"$gte": one_hour_ago}},
     ).sort(ScanLog.created_at).to_list()
     unique_ips = set(s.ip for s in recent_scans if s.ip)
     if len(recent_scans) > 4 or len(unique_ips) > 3:
