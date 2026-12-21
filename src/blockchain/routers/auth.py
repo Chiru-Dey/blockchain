@@ -4,7 +4,6 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 
 from blockchain.models import User
-from blockchain.rate_limit import limiter
 from blockchain.schemas.auth import RegisterRequest, UserOut
 from blockchain.security import (
     DUMMY_HASH,
@@ -25,7 +24,6 @@ router = APIRouter(prefix="/auth", tags=["auth"])
     response_model=UserOut,
     status_code=status.HTTP_201_CREATED,
 )
-@limiter.limit("3/minute")
 async def register(request: Request, body: RegisterRequest) -> UserOut:
     if await User.find_one(User.username == body.username):
         raise HTTPException(status.HTTP_409_CONFLICT, "Username already taken")
@@ -40,7 +38,6 @@ async def register(request: Request, body: RegisterRequest) -> UserOut:
 
 
 @router.post("/login", response_model=UserOut)
-@limiter.limit("5/minute")
 async def login(
     request: Request,
     response: Response,

@@ -1,6 +1,9 @@
 """Rate-limiting configuration using slowapi.
 
 Kept in its own module to avoid circular imports between main.py and routers.
+
+Rate limiting is disabled by default for local development and testing.
+Set ENABLE_RATE_LIMITING=true to re-enable in production.
 """
 
 import os
@@ -23,10 +26,9 @@ limiter = Limiter(key_func=_client_ip)
 def install_rate_limiting(app):
     """Attach the limiter and its exception handler to a FastAPI app.
 
-    Rate limiting is disabled when the TESTING environment variable is set,
-    so that test clients sharing one IP do not trip limits during test runs.
+    Rate limiting is disabled unless ENABLE_RATE_LIMITING=true is set.
     """
-    if os.getenv("TESTING", "false").lower() == "true":
+    if os.getenv("ENABLE_RATE_LIMITING", "false").lower() != "true":
         limiter.enabled = False
         return
 

@@ -4,7 +4,6 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query, Request, status
 
 from blockchain.models import CustodyEvent, Product, ScanLog
-from blockchain.rate_limit import limiter
 from blockchain.services import chain
 from blockchain.services.fraud import evaluate_fraud
 
@@ -12,7 +11,6 @@ router = APIRouter(prefix="/verify", tags=["verify"])
 
 
 @router.get("/{product_id}")
-@limiter.limit("30/minute")
 async def verify_product(
     request: Request,
     product_id: str,
