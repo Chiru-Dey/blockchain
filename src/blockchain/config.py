@@ -19,7 +19,10 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 60
 
-    # Deployment environment (controls cookie Secure flag, etc.)
+    # Deployment environment (controls cookie Secure/SameSite flags).
+    # Must be "production" on Render so cookies use SameSite=None; Secure
+    # for cross-origin frontend/backend. Defaults to "development" for
+    # local dev safety (secure cookies won't work over plain HTTP localhost).
     env: str = "development"
 
     # QR signing
