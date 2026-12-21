@@ -107,6 +107,11 @@ async def transfer_product(
                 status.HTTP_400_BAD_REQUEST,
                 "to_party_id is required for SHIPPED/SOLD",
             )
+        if product.owner_id != user.id:
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                "Only the current owner can transfer custody of this product.",
+            )
         product.owner_id = body.to_party_id
         await product.save()
 

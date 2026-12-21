@@ -13,8 +13,11 @@ from blockchain.models import Product, TxStatus
 # --- Configuration ---
 RPC_URL = settings.rpc_url or "http://127.0.0.1:8545"
 CHAIN_ID = settings.chain_id or 31337
-PRIVATE_KEY = settings.private_key or "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
+PRIVATE_KEY = settings.private_key
 CONTRACT_ADDRESS = settings.contract_address
+
+if not PRIVATE_KEY:
+    raise RuntimeError("PRIVATE_KEY must be set in .env — refusing to fall back to a known dev key")
 
 # --- Init Web3 ---
 w3 = AsyncWeb3(AsyncHTTPProvider(RPC_URL))
