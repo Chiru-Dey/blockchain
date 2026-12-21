@@ -84,8 +84,9 @@ def test_payload_excludes_volatile_fields():
     assert "data_hash" not in payload
     assert "tx_hash" not in payload
     assert "tx_status" not in payload
+    assert "owner_id" not in payload
     assert set(payload.keys()) == {
-        "product_id", "name", "brand", "attributes", "owner_id"
+        "product_id", "name", "brand", "attributes"
     }
 
 

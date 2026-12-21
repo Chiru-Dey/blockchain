@@ -19,6 +19,11 @@ CONTRACT_ADDRESS = settings.contract_address
 if not PRIVATE_KEY:
     raise RuntimeError("PRIVATE_KEY must be set in .env — refusing to fall back to a known dev key")
 
+
+def _normalize_hash(h: str | None) -> str:
+    """Normalize hash for comparison: remove 0x prefix, lowercase."""
+    return h.replace("0x", "").lower() if h else ""
+
 # --- Init Web3 ---
 w3 = AsyncWeb3(AsyncHTTPProvider(RPC_URL))
 account = w3.eth.account.from_key(PRIVATE_KEY)
@@ -98,13 +103,23 @@ async def register_custody_event_on_chain(product_id_hash: str, event_hash: str)
         raise
 
 async def confirm_transaction(tx_hash: str) -> bool:
+    """Wait for a tx receipt.
+
+    Returns True if confirmed (status=1), False if permanently failed
+    (receipt status=0 or TransactionNotFound). Re-raises transient
+    (network/RPC) errors so callers can leave the status as PENDING and
+    retry later instead of falsely marking FAILED.
+    """
     try:
         receipt = await w3.eth.wait_for_transaction_receipt(tx_hash, timeout=120)
         return receipt['status'] == 1
     except TransactionNotFound:
+        # Not yet mined — still pending, caller should retry later.
         return False
     except Exception:
-        return False
+        # Transient RPC/network error — do NOT swallow; re-raise so the
+        # caller keeps the record as PENDING and retries on the next pass.
+        raise
 
 async def reconcile_pending_products():
     if not contract:
@@ -113,12 +128,43 @@ async def reconcile_pending_products():
     for p in pending_products:
         if not p.tx_hash:
             continue
-        success = await confirm_transaction(p.tx_hash)
+        try:
+            success = await confirm_transaction(p.tx_hash)
+        except Exception:
+            # Transient error — leave as PENDING, retry next pass.
+            continue
         new_status = TxStatus.CONFIRMED if success else TxStatus.FAILED
         if p.tx_status != new_status:
             p.tx_status = new_status
             await p.save()
             print(f"[Reconciler] Product {p.id} updated to {new_status.value}")
+
+    # Retry FAILED products that never got an on-chain tx hash (registration
+    # threw before returning one). Re-register; if the contract reverts with
+    # "already registered", the earlier attempt actually landed on-chain.
+    failed_products = await Product.find(Product.tx_status == TxStatus.FAILED).to_list()
+    for p in failed_products:
+        if p.tx_hash:
+            continue
+        try:
+            tx_hash = await register_product_on_chain(p.product_id_hash, p.data_hash)
+            p.tx_hash = tx_hash
+            p.tx_status = TxStatus.PENDING
+            await p.save()
+            print(f"[Reconciler] Product {p.id} re-registered, tx={tx_hash}")
+        except Exception as e:
+            msg = str(e).lower()
+            if "already registered" in msg:
+                # Earlier attempt landed on-chain; verify the hash matches.
+                on_chain = await get_on_chain_product_hash(p.product_id_hash)
+                if on_chain and _normalize_hash(on_chain) == _normalize_hash(p.data_hash):
+                    p.tx_status = TxStatus.CONFIRMED
+                    await p.save()
+                    print(f"[Reconciler] Product {p.id} already on-chain, marked CONFIRMED")
+                else:
+                    print(f"[Reconciler] Product {p.id} on-chain hash mismatch: {on_chain}")
+            else:
+                print(f"[Reconciler] Product {p.id} retry failed: {e}")
 
 async def get_on_chain_product_hash(product_id_hash: str) -> str | None:
     if not contract:

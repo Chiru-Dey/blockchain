@@ -1,22 +1,35 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Depends, Query, status
 
-from blockchain.models import User
+from blockchain.models import User, UserRole
 from blockchain.schemas.auth import UserOut
-from blockchain.security import CurrentUser
+from blockchain.security import require_roles
 
 router = APIRouter(prefix="/users", tags=["users"])
+
+# Shipping recipient dropdown is only relevant to B2B roles, not customers.
+ShippingRole = Annotated[
+    User,
+    Depends(
+        require_roles(
+            UserRole.MANUFACTURER,
+            UserRole.DISTRIBUTOR,
+            UserRole.WHOLESALER,
+            UserRole.RETAILER,
+        )
+    ),
+]
 
 
 @router.get(
     "",
     response_model=list[UserOut],
     status_code=status.HTTP_200_OK,
-    summary="List all users (for shipping recipient dropdown)",
+    summary="List users (for shipping recipient dropdown)",
 )
 async def list_users(
-    user: CurrentUser,
+    user: ShippingRole,
     q: Annotated[
         str | None,
         Query(
@@ -33,7 +46,8 @@ async def list_users(
     across Render (backend) and Vercel/local (frontend) free tiers.
 
     Optional `q` is available for server-side filtering if the list grows.
-    Requires authentication (any logged-in role).
+    Restricted to B2B roles (manufacturer, distributor, wholesaler, retailer);
+    customers cannot enumerate the user base.
     """
     if q:
         import re

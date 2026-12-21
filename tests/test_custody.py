@@ -130,21 +130,21 @@ async def test_custody_history_pagination(client, manufacturer, distributor):
     })
 
     # Page 1
-    r = await client.get(f"/custody/{pid}/history?page=1&page_size=1", headers=mfg_headers)
+    r = await client.get(f"/custody/{pid}/history?page=1&page_size=1", headers=dist_headers)
     assert r.status_code == 200
     data = r.json()
     assert len(data["items"]) == 1
     assert data["has_more"] is True
 
     # Page 2
-    r = await client.get(f"/custody/{pid}/history?page=2&page_size=1", headers=mfg_headers)
+    r = await client.get(f"/custody/{pid}/history?page=2&page_size=1", headers=dist_headers)
     assert r.status_code == 200
     data = r.json()
     assert len(data["items"]) == 1
     assert data["has_more"] is False
 
     # Verify chronological order
-    r = await client.get(f"/custody/{pid}/history", headers=mfg_headers)
+    r = await client.get(f"/custody/{pid}/history", headers=dist_headers)
     events = r.json()["items"]
     assert events[0]["action"] == "SHIPPED"
     assert events[1]["action"] == "RECEIVED"
@@ -171,7 +171,7 @@ async def test_customer_can_transfer_when_owner(client, manufacturer, distributo
 
     # Customer (now owner) can SHIP to someone else
     r = await client.post("/custody/transfer", headers=cust_headers, json={
-        "product_id": pid, "action": "SHIPPED", "to_party_id": "someone-else"
+        "product_id": pid, "action": "SHIPPED", "to_party_id": dist_user["id"]
     })
     assert r.status_code == 201
 
@@ -346,7 +346,7 @@ async def test_full_custody_transfer_with_mocked_chain(client, manufacturer, dis
     assert r.json()["owner_id"] == dist_user["id"]
 
     # The custody event should exist in history
-    r = await client.get(f"/custody/{pid}/history", headers=mfg_headers)
+    r = await client.get(f"/custody/{pid}/history", headers=dist_headers)
     assert r.status_code == 200
     events = r.json()["items"]
     assert len(events) == 1

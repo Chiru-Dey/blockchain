@@ -54,24 +54,26 @@ def _to_out(e: CustodyEvent) -> CustodyEventOut:
 
 
 async def _confirm_custody_event(event_id: str, tx_hash: str) -> None:
-    """Background task: wait for on-chain confirmation, then update status."""
+    """Background task: wait for on-chain confirmation, then update status.
+
+    - confirm_transaction True  -> CONFIRMED
+    - confirm_transaction False -> FAILED (permanent: receipt status=0 / not found)
+    - raised exception          -> transient RPC/network error; leave PENDING
+                                   so the reconciler retries on the next pass.
+    """
     try:
         success = await chain.confirm_transaction(tx_hash)
-        new_status = TxStatus.CONFIRMED if success else TxStatus.FAILED
-        event = await CustodyEvent.get(event_id)
-        if event is not None:
-            event.tx_status = new_status
-            await event.save()
     except Exception as e:
         import logging
-
         logging.getLogger(__name__).error(
-            f"Failed to confirm custody event {event_id}: {e}"
+            f"Transient error confirming custody event {event_id} tx {tx_hash}: {e}"
         )
-        event = await CustodyEvent.get(event_id)
-        if event is not None:
-            event.tx_status = TxStatus.FAILED
-            await event.save()
+        return  # leave tx_status as PENDING for reconciler retry
+    new_status = TxStatus.CONFIRMED if success else TxStatus.FAILED
+    event = await CustodyEvent.get(event_id)
+    if event is not None:
+        event.tx_status = new_status
+        await event.save()
 
 
 @router.post(
@@ -111,6 +113,12 @@ async def transfer_product(
             raise HTTPException(
                 status.HTTP_403_FORBIDDEN,
                 "Only the current owner can transfer custody of this product.",
+            )
+        recipient = await User.get(body.to_party_id)
+        if recipient is None:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                "to_party_id does not correspond to a registered user.",
             )
         product.owner_id = body.to_party_id
         await product.save()
@@ -173,6 +181,8 @@ async def get_product_history(
     product = await Product.get(product_id)
     if product is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Product not found")
+    if product.owner_id != user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Product not found")
 
     skip = (page - 1) * page_size
     # Fetch page_size + 1 to detect if there are more pages
@@ -189,3 +199,57 @@ async def get_product_history(
     return PaginatedResponse[CustodyEventOut](
         items=items, page=page, page_size=page_size, has_more=has_more
     )
+
+
+@router.post("/{event_id}/retry", response_model=CustodyEventOut)
+async def retry_custody_event(
+    event_id: str,
+    user: CurrentUser,
+    background_tasks: BackgroundTasks,
+) -> CustodyEventOut:
+    """Retry a failed or pending on-chain custody event registration.
+
+    Only the event actor or the product owner may retry. If the event has no
+    tx_hash, the registration is re-submitted to the chain; otherwise the
+    existing tx is re-confirmed. Transient errors leave the status as PENDING
+    for the reconciler to retry.
+    """
+    event = await CustodyEvent.get(event_id)
+    if event is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Custody event not found")
+
+    product = await Product.get(event.product_id)
+    if product is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Product not found")
+    if event.actor_id != user.id and product.owner_id != user.id:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Only the event actor or product owner may retry this custody event.",
+        )
+    if event.tx_status not in (TxStatus.FAILED, TxStatus.PENDING):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            f"Cannot retry custody event in status {event.tx_status.value}",
+        )
+
+    if event.tx_hash:
+        background_tasks.add_task(_confirm_custody_event, event.id, event.tx_hash)
+    else:
+        try:
+            tx_hash = await chain.register_custody_event_on_chain(
+                product.product_id_hash, event.event_hash
+            )
+            event.tx_hash = tx_hash
+            event.tx_status = TxStatus.PENDING
+            await event.save()
+            background_tasks.add_task(_confirm_custody_event, event.id, tx_hash)
+        except Exception as e:
+            import logging
+
+            logging.getLogger(__name__).error(
+                f"Custody event {event_id} retry registration failed: {e}"
+            )
+            event.tx_status = TxStatus.FAILED
+            await event.save()
+
+    return _to_out(event)

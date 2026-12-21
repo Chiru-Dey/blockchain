@@ -7,6 +7,11 @@ Strategy:
 - Wipe collections before each test for isolation.
 """
 
+import os
+
+# Disable rate limiting during tests (all tests share one test-client IP).
+os.environ.setdefault("TESTING", "true")
+
 from collections.abc import AsyncGenerator
 from pathlib import Path
 import uuid
@@ -24,7 +29,7 @@ from beanie import init_beanie
 
 from blockchain.config import settings
 from blockchain.main import app
-from blockchain.models import CustodyEvent, Product, ScanLog, User
+from blockchain.models import CustodyEvent, Product, RevokedToken, ScanLog, User
 
 # Override DB name for tests — keeps real data untouched.
 TEST_DB_NAME = "test_supply_chain"
@@ -48,7 +53,7 @@ async def db(mongo_client: AsyncMongoClient) -> AsyncGenerator:
     """Initialize Beanie against the test DB, wipe before each test."""
     await init_beanie(
         database=mongo_client[TEST_DB_NAME],
-        document_models=[User, Product, CustodyEvent, ScanLog],
+        document_models=[User, Product, CustodyEvent, ScanLog, RevokedToken],
     )
     yield
     # Drop the test DB after the test so state never leaks.
@@ -73,7 +78,7 @@ async def client(db) -> AsyncGenerator[AsyncClient, None]:
         db_client = test_client
         await init_beanie(
             database=test_client[TEST_DB_NAME],
-            document_models=[User, Product, CustodyEvent, ScanLog],
+            document_models=[User, Product, CustodyEvent, ScanLog, RevokedToken],
         )
     
     async def test_close_db():

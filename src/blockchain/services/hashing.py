@@ -32,11 +32,16 @@ def product_key(product_id: str) -> str:
 
 
 def product_payload(product: Any) -> dict:
-    """Immutable fields only. Used at creation and at verification."""
+    """Immutable fields only. Used at creation and at verification.
+
+    owner_id is intentionally excluded: ownership legitimately changes via
+    custody transfers (which are separately anchored on-chain as custody
+    events). Including it here would make /integrity report a false
+    tamper-positive after every lawful SHIPPED/SOLD.
+    """
     return {
         "product_id": product.id,
         "name": product.name,
         "brand": product.brand,
         "attributes": product.attributes,
-        "owner_id": product.owner_id,
     }

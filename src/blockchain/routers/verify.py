@@ -3,6 +3,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
 
+from blockchain.rate_limit import limiter
 from blockchain.models import CustodyEvent, Product, ScanLog
 from blockchain.services import chain
 from blockchain.services.fraud import evaluate_fraud
@@ -11,9 +12,10 @@ router = APIRouter(prefix="/verify", tags=["verify"])
 
 
 @router.get("/{product_id}")
+@limiter.limit("30/minute")
 async def verify_product(
-    product_id: str,
     request: Request,
+    product_id: str,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 50,
 ):
@@ -22,8 +24,9 @@ async def verify_product(
     if product is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Product not found")
 
-    xff = request.headers.get("x-forwarded-for")
-    client_ip = xff.split(",")[0].strip() if xff else (request.client.host if request.client else "unknown")
+    # Use the direct client IP (not X-Forwarded-For, which is client-controlled
+    # and can be spoofed to evade or trigger fraud rules).
+    client_ip = request.client.host if request.client else "unknown"
     scan = ScanLog(
         product_id=product.id,
         ip=client_ip,

@@ -12,11 +12,11 @@ async def init_db() -> None:
     client = AsyncMongoClient(settings.mongo_uri, maxPoolSize=20)
 
     # Import here to avoid circular imports at module load
-    from blockchain.models import CustodyEvent, Product, ScanLog, User
+    from blockchain.models import CustodyEvent, Product, RevokedToken, User, ScanLog
 
     await init_beanie(
         database=client[settings.db_name],
-        document_models=[User, Product, CustodyEvent, ScanLog],
+        document_models=[User, Product, CustodyEvent, ScanLog, RevokedToken],
     )
 
 

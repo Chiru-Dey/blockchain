@@ -115,13 +115,14 @@ async def test_confirm_transaction_not_found():
 
 @pytest.mark.asyncio
 async def test_confirm_transaction_exception():
-    """Any other exception returns False."""
+    """Transient (network/RPC) errors are re-raised, not swallowed, so
+    callers can leave the status as PENDING and retry later."""
     mock_w3 = AsyncMock()
     mock_w3.eth.wait_for_transaction_receipt = AsyncMock(side_effect=Exception("network error"))
 
     with patch("blockchain.services.chain.w3", mock_w3):
-        result = await chain.confirm_transaction("0x" + "a" * 64)
-        assert result is False
+        with pytest.raises(Exception, match="network error"):
+            await chain.confirm_transaction("0x" + "a" * 64)
 
 
 @pytest.mark.asyncio
