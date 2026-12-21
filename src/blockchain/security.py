@@ -17,18 +17,23 @@ AUTH_COOKIE_NAME = "access_token"
 
 
 def _set_auth_cookie(response: Response, token: str) -> None:
-    """Set the JWT as an httpOnly, Secure, SameSite=strict cookie.
+    """Set the JWT as an httpOnly, Secure cookie.
 
     httpOnly prevents JavaScript (and thus XSS) from reading the token.
     Secure ensures it is only sent over HTTPS.
-    SameSite=strict prevents CSRF via cross-site form submission.
+    SameSite=None allows the cookie to be sent on cross-site requests,
+    which is required when the frontend and backend run on different
+    origins (e.g. localhost:3000 frontend calling a Render backend).
+    SameSite=strict is used in local development where frontend and
+    backend share the same origin.
     """
+    is_production = settings.env != "development"
     response.set_cookie(
         key=AUTH_COOKIE_NAME,
         value=token,
         httponly=True,
-        secure=settings.env != "development",
-        samesite="strict",
+        secure=is_production,
+        samesite="none" if is_production else "strict",
         path="/",
         max_age=settings.access_token_expire_minutes * 60,
     )
@@ -36,7 +41,12 @@ def _set_auth_cookie(response: Response, token: str) -> None:
 
 def _clear_auth_cookie(response: Response) -> None:
     """Clear the httpOnly auth cookie on logout."""
-    response.delete_cookie(key=AUTH_COOKIE_NAME, path="/")
+    is_production = settings.env != "development"
+    response.delete_cookie(
+        key=AUTH_COOKIE_NAME,
+        path="/",
+        samesite="none" if is_production else "strict",
+    )
 
 
 def hash_password(plain: str) -> str:
