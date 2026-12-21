@@ -1,4 +1,3 @@
-import os
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
@@ -18,23 +17,20 @@ AUTH_COOKIE_NAME = "access_token"
 
 
 def _set_auth_cookie(response: Response, token: str) -> None:
-    """Set the JWT as an httpOnly, Secure cookie.
+    """Set the JWT as an httpOnly cookie.
 
     httpOnly prevents JavaScript (and thus XSS) from reading the token.
-    Secure ensures it is only sent over HTTPS.
-    SameSite=None allows the cookie to be sent on cross-site requests,
-    which is required when the frontend and backend run on different
-    origins (e.g. localhost:3000 frontend calling a Render backend).
-    During tests (TESTING=true) we use SameSite=lax / Secure=False because
-    the ASGI test client runs over plain HTTP.
+    Secure ensures the cookie is only sent over HTTPS (production).
+    SameSite=lax in development (same-origin frontend/backend via proxy),
+    SameSite=None in production (cross-origin frontend/backend).
     """
-    testing = os.getenv("TESTING", "false").lower() == "true"
+    is_dev = settings.env == "development"
     response.set_cookie(
         key=AUTH_COOKIE_NAME,
         value=token,
         httponly=True,
-        secure=not testing,
-        samesite="lax" if testing else "none",
+        secure=not is_dev,
+        samesite="lax" if is_dev else "none",
         path="/",
         max_age=settings.access_token_expire_minutes * 60,
     )
@@ -42,11 +38,11 @@ def _set_auth_cookie(response: Response, token: str) -> None:
 
 def _clear_auth_cookie(response: Response) -> None:
     """Clear the httpOnly auth cookie on logout."""
-    testing = os.getenv("TESTING", "false").lower() == "true"
+    is_dev = settings.env == "development"
     response.delete_cookie(
         key=AUTH_COOKIE_NAME,
         path="/",
-        samesite="lax" if testing else "none",
+        samesite="lax" if is_dev else "none",
     )
 
 
