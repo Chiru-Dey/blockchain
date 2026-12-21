@@ -4,8 +4,12 @@ from uuid import uuid4
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 
 from blockchain.models import CustodyEvent, Product, TxStatus, User, UserRole
-
-from blockchain.schemas.product import IntegrityOut, ProductCreate, ProductOut, PaginatedResponse
+from blockchain.schemas.product import (
+    IntegrityOut,
+    PaginatedResponse,
+    ProductCreate,
+    ProductOut,
+)
 from blockchain.security import CurrentUser, require_roles
 from blockchain.services import chain
 from blockchain.services.hashing import canonical_hash, product_key, product_payload
@@ -42,6 +46,7 @@ async def _confirm_and_update(product_id: str, tx_hash: str) -> None:
         success = await chain.confirm_transaction(tx_hash)
     except Exception as e:
         import logging
+
         logging.getLogger(__name__).error(
             f"Transient error confirming product {product_id} tx {tx_hash}: {e}"
         )
@@ -92,6 +97,7 @@ async def create_product(
         background_tasks.add_task(_confirm_and_update, product.id, tx_hash)
     except Exception as e:
         import logging
+
         logging.getLogger(__name__).error(f"Product chain tx failed: {e}")
         product.tx_status = TxStatus.FAILED
         await product.save()
@@ -115,7 +121,9 @@ async def list_products(
     )
     has_more = len(products) > page_size
     items = [_to_out(p) for p in products[:page_size]]
-    return PaginatedResponse[ProductOut](items=items, page=page, page_size=page_size, has_more=has_more)
+    return PaginatedResponse[ProductOut](
+        items=items, page=page, page_size=page_size, has_more=has_more
+    )
 
 
 @router.get("/{product_id}", response_model=ProductOut)
@@ -123,13 +131,16 @@ async def get_product(product_id: str, user: CurrentUser) -> ProductOut:
     p = await Product.get(product_id)
     if p is None or p.owner_id != user.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Product not found")
-    last = await CustodyEvent.find(
-        CustodyEvent.product_id == p.id
-    ).sort(-CustodyEvent.created_at).first_or_none()
+    last = (
+        await CustodyEvent.find(CustodyEvent.product_id == p.id)
+        .sort(-CustodyEvent.created_at)
+        .first_or_none()
+    )
     out = _to_out(p)
     out.last_action = last.action.value if last else None
     out.last_tx_status = last.tx_status.value if last else None
     return out
+
 
 @router.get("/{product_id}/integrity", response_model=IntegrityOut)
 async def integrity(product_id: str, user: CurrentUser) -> IntegrityOut:
@@ -195,13 +206,15 @@ async def retry_product(
 @router.get("/{product_id}/qr")
 async def get_product_qr(product_id: str, user: CurrentUser):
     """Generate a QR code for the product. Only the owner can download it."""
-    from blockchain.services.qr import generate_qr_png, build_verify_url
+    from blockchain.services.qr import build_verify_url, generate_qr_png
 
     p = await Product.get(product_id)
     if p is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Product not found")
     if p.owner_id != user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the owner can download the QR")
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "Only the owner can download the QR"
+        )
 
     verify_url = build_verify_url(product_id)
     return generate_qr_png(verify_url)

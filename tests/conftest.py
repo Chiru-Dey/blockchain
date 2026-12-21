@@ -12,9 +12,9 @@ import os
 # Disable rate limiting during tests (all tests share one test-client IP).
 os.environ.setdefault("TESTING", "true")
 
+import uuid
 from collections.abc import AsyncGenerator
 from pathlib import Path
-import uuid
 
 import pytest
 from dotenv import load_dotenv
@@ -63,41 +63,42 @@ async def db(mongo_client: AsyncMongoClient) -> AsyncGenerator:
 @pytest.fixture
 async def client(db) -> AsyncGenerator[AsyncClient, None]:
     """HTTP test client. Depends on `db` so Beanie is initialized first.
-    
+
     Override the app's database connection to use the test database.
     """
     # Store original init_db/close_db
-    from blockchain.db import init_db as original_init_db, close_db as original_close_db, client as db_client
-    
+
     # Create a test client for the test database
     test_client = AsyncMongoClient(settings.mongo_uri, maxPoolSize=10)
-    
+
     async def test_init_db():
         from blockchain.models import CustodyEvent, Product, ScanLog, User
+
         global db_client
         db_client = test_client
         await init_beanie(
             database=test_client[TEST_DB_NAME],
             document_models=[User, Product, CustodyEvent, ScanLog, RevokedToken],
         )
-    
+
     async def test_close_db():
         global db_client
         if db_client is not None:
             db_client.close()
         await test_client.close()
-    
+
     # Monkey-patch the db module
     import blockchain.db as db_module
+
     original_init = db_module.init_db
     original_close = db_module.close_db
     db_module.init_db = test_init_db
     db_module.close_db = test_close_db
-    
+
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
-    
+
     # Restore original functions
     db_module.init_db = original_init
     db_module.close_db = original_close
@@ -107,45 +108,77 @@ def _unique_username(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex[:8]}"
 
 
-async def _register_and_login(client: AsyncClient, username: str, password: str, role: str):
-    r = await client.post("/auth/register", json={
-        "username": username,
-        "password": password,
-        "role": role,
-    })
+async def _register_and_login(
+    client: AsyncClient, username: str, password: str, role: str
+):
+    r = await client.post(
+        "/auth/register",
+        json={
+            "username": username,
+            "password": password,
+            "role": role,
+        },
+    )
     assert r.status_code == 201, r.text
     register_data = r.json()  # Contains id, username, role
-    r = await client.post("/auth/login", data={
-        "username": username,
-        "password": password,
-    })
+    r = await client.post(
+        "/auth/login",
+        data={
+            "username": username,
+            "password": password,
+        },
+    )
     assert r.status_code == 200, r.text
-    token = r.json()["access_token"]
-    return register_data, {"Authorization": f"Bearer {token}"}
+    # Login sets the httpOnly cookie; return the token so tests can switch
+    # between users by setting the cookie explicitly.
+    token = r.cookies.get("access_token")
+    assert token is not None, "Login did not set access_token cookie"
+    return register_data, token
+
+
+async def authed(client: AsyncClient, token: str | None) -> None:
+    """Set the httpOnly auth cookie on the shared test client.
+
+    Call this before each request to switch the authenticated user.
+    """
+    if token is not None:
+        client.cookies.set("access_token", token)
+    else:
+        client.cookies.set("access_token", "")
 
 
 @pytest.fixture
 async def manufacturer(client: AsyncClient, db):
     """Register + login a manufacturer. Returns (user_dict, auth_headers)."""
-    return await _register_and_login(client, _unique_username("mfg"), "supersecret123", "manufacturer")
+    return await _register_and_login(
+        client, _unique_username("mfg"), "supersecret123", "manufacturer"
+    )
 
 
 @pytest.fixture
 async def distributor(client: AsyncClient, db):
     """Register + login a distributor. Returns (user_dict, auth_headers)."""
-    return await _register_and_login(client, _unique_username("dist"), "supersecret123", "distributor")
+    return await _register_and_login(
+        client, _unique_username("dist"), "supersecret123", "distributor"
+    )
 
 
 @pytest.fixture
 async def wholesaler(client: AsyncClient, db):
-    return await _register_and_login(client, _unique_username("ws"), "supersecret123", "wholesaler")
+    return await _register_and_login(
+        client, _unique_username("ws"), "supersecret123", "wholesaler"
+    )
 
 
 @pytest.fixture
 async def retailer(client: AsyncClient, db):
-    return await _register_and_login(client, _unique_username("ret"), "supersecret123", "retailer")
+    return await _register_and_login(
+        client, _unique_username("ret"), "supersecret123", "retailer"
+    )
 
 
 @pytest.fixture
 async def customer(client: AsyncClient, db):
-    return await _register_and_login(client, _unique_username("cust"), "supersecret123", "customer")
+    return await _register_and_login(
+        client, _unique_username("cust"), "supersecret123", "customer"
+    )

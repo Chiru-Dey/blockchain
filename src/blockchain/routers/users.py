@@ -38,6 +38,15 @@ async def list_users(
             "Omit to return all users so the frontend can filter client-side.",
         ),
     ] = None,
+    limit: Annotated[
+        int | None,
+        Query(
+            ge=1,
+            le=100,
+            description="Maximum number of users to return. "
+            "Use with `q` for prefix-search style dropdowns.",
+        ),
+    ] = None,
 ) -> list[UserOut]:
     """List users for the shipping recipient dropdown.
 
@@ -46,6 +55,9 @@ async def list_users(
     across Render (backend) and Vercel/local (frontend) free tiers.
 
     Optional `q` is available for server-side filtering if the list grows.
+    Optional `limit` caps the result set (e.g., `?q=dist&limit=10`) for
+    type-ahead dropdowns without returning the entire user base.
+
     Restricted to B2B roles (manufacturer, distributor, wholesaler, retailer);
     customers cannot enumerate the user base.
     """
@@ -60,5 +72,8 @@ async def list_users(
         )
     else:
         users = await User.find().sort("username").to_list()
+
+    if limit is not None:
+        users = users[:limit]
 
     return [UserOut(id=u.id, username=u.username, role=u.role) for u in users]

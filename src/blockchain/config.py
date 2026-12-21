@@ -19,9 +19,12 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 60
 
+    # Deployment environment (controls cookie Secure flag, etc.)
+    env: str = "development"
+
     # QR signing
     qr_hmac_secret: str
-    frontend_base_url: str = "http://localhost:5173"
+    frontend_base_url: str = "http://localhost:3000"
 
     # Chain (Anvil defaults for now; overridden for Sepolia later)
     rpc_url: str = "http://127.0.0.1:8545"
@@ -31,9 +34,8 @@ class Settings(BaseSettings):
     explorer_base_url: str = ""
 
     # CORS (comma-separated)
-    cors_origins: str = "http://localhost:5173"
+    cors_origins: str = "http://localhost:5173,http://localhost:3000,https://blockchain-api-pgiv.onrender.com"
 
-    frontend_base_url: str = "http://localhost:3000"
 
     @property
     def cors_origin_list(self) -> list[str]:

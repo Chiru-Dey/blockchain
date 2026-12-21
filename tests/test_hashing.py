@@ -14,8 +14,13 @@ from blockchain.services.hashing import (
 
 def test_deterministic():
     """Same payload -> identical hash, every time."""
-    payload = {"product_id": "abc", "name": "x", "brand": "y",
-               "attributes": {"a": 1}, "owner_id": "o1"}
+    payload = {
+        "product_id": "abc",
+        "name": "x",
+        "brand": "y",
+        "attributes": {"a": 1},
+        "owner_id": "o1",
+    }
     assert canonical_hash(payload) == canonical_hash(payload)
 
 
@@ -85,17 +90,18 @@ def test_payload_excludes_volatile_fields():
     assert "tx_hash" not in payload
     assert "tx_status" not in payload
     assert "owner_id" not in payload
-    assert set(payload.keys()) == {
-        "product_id", "name", "brand", "attributes"
-    }
+    assert set(payload.keys()) == {"product_id", "name", "brand", "attributes"}
 
 
 # --- Edge cases ---
 
+
 def test_nested_attributes_included():
     """Nested dicts in attributes are included in payload."""
     p = SimpleNamespace(
-        id="p1", name="test", brand="b",
+        id="p1",
+        name="test",
+        brand="b",
         attributes={"outer": {"inner": "value", "list": [1, 2, 3]}},
         owner_id="o1",
     )
@@ -106,7 +112,9 @@ def test_nested_attributes_included():
 def test_unicode_in_attributes():
     """Unicode characters in attributes hash correctly."""
     p = SimpleNamespace(
-        id="p1", name="测试", brand="品牌",
+        id="p1",
+        name="测试",
+        brand="品牌",
         attributes={"批次": "B-2026-11", "备注": "测试数据"},
         owner_id="o1",
     )
@@ -134,7 +142,9 @@ def test_none_attributes_treated_as_empty():
 def test_special_float_values():
     """Float values (inf, nan) are serialized as strings via default=str."""
     p = SimpleNamespace(
-        id="p1", name="test", brand="b",
+        id="p1",
+        name="test",
+        brand="b",
         attributes={"temp": float("inf"), "pressure": float("nan")},
         owner_id="o1",
     )
@@ -146,7 +156,9 @@ def test_special_float_values():
 def test_large_attributes():
     """Large attribute dicts hash correctly."""
     p = SimpleNamespace(
-        id="p1", name="test", brand="b",
+        id="p1",
+        name="test",
+        brand="b",
         attributes={f"key_{i}": f"value_{i}" for i in range(1000)},
         owner_id="o1",
     )
@@ -177,7 +189,10 @@ def test_product_payload_id_is_product_id():
     p = SimpleNamespace(
         id="public-id-123",
         product_id_hash="0x" + "1" * 64,
-        name="test", brand="b", attributes={}, owner_id="o1",
+        name="test",
+        brand="b",
+        attributes={},
+        owner_id="o1",
     )
     payload = product_payload(p)
     assert payload["product_id"] == "public-id-123"

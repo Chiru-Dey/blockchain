@@ -12,7 +12,7 @@ async def init_db() -> None:
     client = AsyncMongoClient(settings.mongo_uri, maxPoolSize=20)
 
     # Import here to avoid circular imports at module load
-    from blockchain.models import CustodyEvent, Product, RevokedToken, User, ScanLog
+    from blockchain.models import CustodyEvent, Product, RevokedToken, ScanLog, User
 
     await init_beanie(
         database=client[settings.db_name],
@@ -21,6 +21,5 @@ async def init_db() -> None:
 
 
 async def close_db() -> None:
-    global client
     if client is not None:
         client.close()

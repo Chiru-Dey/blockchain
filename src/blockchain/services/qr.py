@@ -14,9 +14,13 @@ def generate_qr_png(verify_url: str) -> StreamingResponse:
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     buf.seek(0)
-    return StreamingResponse(buf, media_type="image/png", headers={
-        "Content-Disposition": f"attachment; filename=qr-{verify_url.split('/')[-1]}.png"
-    })
+    return StreamingResponse(
+        buf,
+        media_type="image/png",
+        headers={
+            "Content-Disposition": f"attachment; filename=qr-{verify_url.split('/')[-1]}.png"
+        },
+    )
 
 
 def build_verify_url(product_id: str) -> str:

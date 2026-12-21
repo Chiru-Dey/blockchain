@@ -3,8 +3,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
 
-from blockchain.rate_limit import limiter
 from blockchain.models import CustodyEvent, Product, ScanLog
+from blockchain.rate_limit import limiter
 from blockchain.services import chain
 from blockchain.services.fraud import evaluate_fraud
 

@@ -79,7 +79,8 @@ async def test_attributes_mutation_detected():
     p = Product(
         id="attr-tamper",
         product_id_hash="0x" + "3" * 64,
-        name="Drug X", brand="B",
+        name="Drug X",
+        brand="B",
         attributes={"batch": "B-2026-11", "expiry": "2027-12"},
         owner_id="o",
         data_hash="placeholder",

@@ -3,8 +3,7 @@ from typing import Annotated
 import uuid
 
 import jwt
-from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
+from fastapi import Depends, HTTPException, Request, Response, status
 from jwt.exceptions import InvalidTokenError
 from pwdlib import PasswordHash
 
@@ -14,7 +13,30 @@ from blockchain.models import RevokedToken, User, UserRole
 password_hash = PasswordHash.recommended()  # Argon2id
 DUMMY_HASH = password_hash.hash("dummypassword")  # anti timing-enumeration
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
+AUTH_COOKIE_NAME = "access_token"
+
+
+def _set_auth_cookie(response: Response, token: str) -> None:
+    """Set the JWT as an httpOnly, Secure, SameSite=strict cookie.
+
+    httpOnly prevents JavaScript (and thus XSS) from reading the token.
+    Secure ensures it is only sent over HTTPS.
+    SameSite=strict prevents CSRF via cross-site form submission.
+    """
+    response.set_cookie(
+        key=AUTH_COOKIE_NAME,
+        value=token,
+        httponly=True,
+        secure=settings.env != "development",
+        samesite="strict",
+        path="/",
+        max_age=settings.access_token_expire_minutes * 60,
+    )
+
+
+def _clear_auth_cookie(response: Response) -> None:
+    """Clear the httpOnly auth cookie on logout."""
+    response.delete_cookie(key=AUTH_COOKIE_NAME, path="/")
 
 
 def hash_password(plain: str) -> str:
@@ -26,9 +48,7 @@ def verify_password(plain: str, hashed: str) -> bool:
 
 
 def create_access_token(user: User) -> str:
-    expire = datetime.now(UTC) + timedelta(
-        minutes=settings.access_token_expire_minutes
-    )
+    expire = datetime.now(UTC) + timedelta(minutes=settings.access_token_expire_minutes)
     jti = uuid.uuid4().hex  # unique token ID for concurrent login differentiation
     payload = {
         "sub": user.id,
@@ -67,12 +87,30 @@ async def revoke_token(token: str) -> None:
         await RevokedToken(jti=jti, expires_at=expires_at).insert()
 
 
-async def get_current_user(token: Annotated[str, Depends(oauth2_scheme)]) -> User:
+def get_token_from_request(request: Request) -> str:
+    """Extract the JWT from the httpOnly cookie.
+
+    Raises 401 if no cookie is present. This replaces the OAuth2PasswordBearer
+    Authorization-header flow so tokens are never exposed to JavaScript.
+    """
     creds_exc = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
         headers={"WWW-Authenticate": "Bearer"},
     )
+    token = request.cookies.get(AUTH_COOKIE_NAME)
+    if not token:
+        raise creds_exc
+    return token
+
+
+async def get_current_user(request: Request) -> User:
+    creds_exc = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate credentials",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    token = get_token_from_request(request)
     try:
         payload = jwt.decode(
             token, settings.jwt_secret, algorithms=[settings.jwt_algorithm]

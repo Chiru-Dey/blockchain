@@ -17,12 +17,15 @@ PRIVATE_KEY = settings.private_key
 CONTRACT_ADDRESS = settings.contract_address
 
 if not PRIVATE_KEY:
-    raise RuntimeError("PRIVATE_KEY must be set in .env — refusing to fall back to a known dev key")
+    raise RuntimeError(
+        "PRIVATE_KEY must be set in .env — refusing to fall back to a known dev key"
+    )
 
 
 def _normalize_hash(h: str | None) -> str:
     """Normalize hash for comparison: remove 0x prefix, lowercase."""
     return h.replace("0x", "").lower() if h else ""
+
 
 # --- Init Web3 ---
 w3 = AsyncWeb3(AsyncHTTPProvider(RPC_URL))
@@ -36,52 +39,60 @@ with open(abi_path) as f:
 contract: AsyncContract | None = None
 if CONTRACT_ADDRESS:
     contract = w3.eth.contract(
-        address=w3.to_checksum_address(CONTRACT_ADDRESS),
-        abi=abi
+        address=w3.to_checksum_address(CONTRACT_ADDRESS), abi=abi
     )
 
 # --- Nonce Lock ---
 nonce_lock = asyncio.Lock()
 
+
 async def get_nonce() -> int:
     async with nonce_lock:
-        return await w3.eth.get_transaction_count(account.address, block_identifier='pending')
+        return await w3.eth.get_transaction_count(
+            account.address, block_identifier="pending"
+        )
+
 
 async def _build_tx(fn_call) -> dict:
     """Builds a transaction with dynamic gas estimation."""
     # 1. Build the basic transaction structure
-    tx = await fn_call.build_transaction({
-        'from': account.address,
-        'nonce': await get_nonce(),
-        'chainId': CHAIN_ID,
-        'value': 0,
-    })
+    tx = await fn_call.build_transaction(
+        {
+            "from": account.address,
+            "nonce": await get_nonce(),
+            "chainId": CHAIN_ID,
+            "value": 0,
+        }
+    )
 
     # 2. Ask the node exactly how much gas this specific call needs
     # This prevents "Out of Gas" errors if the contract logic is complex
     estimated_gas = await w3.eth.estimate_gas(tx)
-    
+
     # 3. Add a 50% safety buffer to the estimate
-    tx['gas'] = int(estimated_gas * 1.5)
+    tx["gas"] = int(estimated_gas * 1.5)
 
     # 4. Dynamic Gas Pricing (EIP-1559)
     # Sepolia base fees fluctuate; hardcoding 2 gwei often fails
-    latest_block = await w3.eth.get_block('latest')
-    base_fee = latest_block['baseFeePerGas']
+    latest_block = await w3.eth.get_block("latest")
+    base_fee = latest_block["baseFeePerGas"]
     priority_fee = await w3.eth.max_priority_fee
-    
+
     # Max Fee = (2 * Base Fee) + Priority Fee
-    tx['maxFeePerGas'] = (2 * base_fee) + priority_fee
-    tx['maxPriorityFeePerGas'] = priority_fee
+    tx["maxFeePerGas"] = (2 * base_fee) + priority_fee
+    tx["maxPriorityFeePerGas"] = priority_fee
 
     return tx
+
 
 async def register_product_on_chain(product_id_hash: str, data_hash: str) -> str:
     if not contract:
         raise RuntimeError("Contract address not configured in .env")
-    
+
     try:
-        tx = await _build_tx(contract.functions.registerProduct(product_id_hash, data_hash))
+        tx = await _build_tx(
+            contract.functions.registerProduct(product_id_hash, data_hash)
+        )
         signed_tx = account.sign_transaction(tx)
         tx_hash = await w3.eth.send_raw_transaction(signed_tx.raw_transaction)
         return tx_hash.hex()
@@ -89,18 +100,22 @@ async def register_product_on_chain(product_id_hash: str, data_hash: str) -> str
         logging.error(f"Chain registration failed: {e}")
         raise
 
+
 async def register_custody_event_on_chain(product_id_hash: str, event_hash: str) -> str:
     if not contract:
         raise RuntimeError("Contract address not configured in .env")
-        
+
     try:
-        tx = await _build_tx(contract.functions.recordCustodyEvent(product_id_hash, event_hash))
+        tx = await _build_tx(
+            contract.functions.recordCustodyEvent(product_id_hash, event_hash)
+        )
         signed_tx = account.sign_transaction(tx)
         tx_hash = await w3.eth.send_raw_transaction(signed_tx.raw_transaction)
         return tx_hash.hex()
     except Exception as e:
         logging.error(f"Custody event registration failed: {e}")
         raise
+
 
 async def confirm_transaction(tx_hash: str) -> bool:
     """Wait for a tx receipt.
@@ -112,7 +127,7 @@ async def confirm_transaction(tx_hash: str) -> bool:
     """
     try:
         receipt = await w3.eth.wait_for_transaction_receipt(tx_hash, timeout=120)
-        return receipt['status'] == 1
+        return receipt["status"] == 1
     except TransactionNotFound:
         # Not yet mined — still pending, caller should retry later.
         return False
@@ -121,10 +136,13 @@ async def confirm_transaction(tx_hash: str) -> bool:
         # caller keeps the record as PENDING and retries on the next pass.
         raise
 
+
 async def reconcile_pending_products():
     if not contract:
         return
-    pending_products = await Product.find(Product.tx_status == TxStatus.PENDING).to_list()
+    pending_products = await Product.find(
+        Product.tx_status == TxStatus.PENDING
+    ).to_list()
     for p in pending_products:
         if not p.tx_hash:
             continue
@@ -157,20 +175,29 @@ async def reconcile_pending_products():
             if "already registered" in msg:
                 # Earlier attempt landed on-chain; verify the hash matches.
                 on_chain = await get_on_chain_product_hash(p.product_id_hash)
-                if on_chain and _normalize_hash(on_chain) == _normalize_hash(p.data_hash):
+                if on_chain and _normalize_hash(on_chain) == _normalize_hash(
+                    p.data_hash
+                ):
                     p.tx_status = TxStatus.CONFIRMED
                     await p.save()
-                    print(f"[Reconciler] Product {p.id} already on-chain, marked CONFIRMED")
+                    print(
+                        f"[Reconciler] Product {p.id} already on-chain, marked CONFIRMED"
+                    )
                 else:
-                    print(f"[Reconciler] Product {p.id} on-chain hash mismatch: {on_chain}")
+                    print(
+                        f"[Reconciler] Product {p.id} on-chain hash mismatch: {on_chain}"
+                    )
             else:
                 print(f"[Reconciler] Product {p.id} retry failed: {e}")
+
 
 async def get_on_chain_product_hash(product_id_hash: str) -> str | None:
     if not contract:
         return None
     try:
         on_chain_hash = await contract.functions.getProductHash(product_id_hash).call()
-        return on_chain_hash.hex() if hasattr(on_chain_hash, "hex") else str(on_chain_hash)
+        return (
+            on_chain_hash.hex() if hasattr(on_chain_hash, "hex") else str(on_chain_hash)
+        )
     except Exception:
         return None

@@ -32,7 +32,8 @@ install_rate_limiting(app)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origin_list + ["https://blockchain-frontend-ruddy.vercel.app"],
+    allow_origins=settings.cors_origin_list
+    + ["https://blockchain-frontend-ruddy.vercel.app"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -51,6 +52,7 @@ async def security_headers(request: Request, call_next):
             "max-age=31536000; includeSubDomains"
         )
     return response
+
 
 app.include_router(health.router)
 app.include_router(auth.router)

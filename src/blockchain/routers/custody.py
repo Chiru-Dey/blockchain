@@ -19,7 +19,6 @@ from blockchain.security import CurrentUser, require_roles
 from blockchain.services import chain
 from blockchain.services.hashing import canonical_hash
 
-
 router = APIRouter(prefix="/custody", tags=["custody"])
 
 # Allow ALL B2B roles to transfer (manufacturer ships, wholesaler/distributor/retailer transfer, customer receives)
@@ -65,6 +64,7 @@ async def _confirm_custody_event(event_id: str, tx_hash: str) -> None:
         success = await chain.confirm_transaction(tx_hash)
     except Exception as e:
         import logging
+
         logging.getLogger(__name__).error(
             f"Transient error confirming custody event {event_id} tx {tx_hash}: {e}"
         )
@@ -168,9 +168,7 @@ async def transfer_product(
     return _to_out(event)
 
 
-@router.get(
-    "/{product_id}/history", response_model=PaginatedResponse[CustodyEventOut]
-)
+@router.get("/{product_id}/history", response_model=PaginatedResponse[CustodyEventOut])
 async def get_product_history(
     product_id: str,
     user: CurrentUser,

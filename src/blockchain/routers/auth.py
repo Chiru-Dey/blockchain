@@ -1,11 +1,11 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 
 from blockchain.rate_limit import limiter
 from blockchain.models import User
-from blockchain.schemas.auth import RegisterRequest, TokenResponse, UserOut
+from blockchain.schemas.auth import RegisterRequest, UserOut
 from blockchain.security import (
     DUMMY_HASH,
     CurrentUser,
@@ -13,6 +13,8 @@ from blockchain.security import (
     hash_password,
     revoke_token,
     verify_password,
+    _set_auth_cookie,
+    _clear_auth_cookie,
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -24,9 +26,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
     status_code=status.HTTP_201_CREATED,
 )
 @limiter.limit("3/minute")
-async def register(
-    request: Request, body: RegisterRequest
-) -> UserOut:
+async def register(request: Request, body: RegisterRequest) -> UserOut:
     if await User.find_one(User.username == body.username):
         raise HTTPException(status.HTTP_409_CONFLICT, "Username already taken")
 
@@ -39,15 +39,17 @@ async def register(
     return UserOut(id=user.id, username=user.username, role=user.role)
 
 
-@router.post("/login", response_model=TokenResponse)
+@router.post("/login", response_model=UserOut)
 @limiter.limit("5/minute")
 async def login(
     request: Request,
+    response: Response,
     form: Annotated[OAuth2PasswordRequestForm, Depends()],
-) -> TokenResponse:
+) -> UserOut:
     """OAuth2 password flow — send as form data, not JSON.
 
-    Frontend: POST application/x-www-form-urlencoded with username & password.
+    On success, the JWT is set as an httpOnly cookie (not returned in the
+    response body) so it is inaccessible to JavaScript / XSS.
     """
     user = await User.find_one(User.username == form.username)
     if user is None:
@@ -63,7 +65,9 @@ async def login(
             "Incorrect username or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    return TokenResponse(access_token=create_access_token(user))
+    token = create_access_token(user)
+    _set_auth_cookie(response, token)
+    return UserOut(id=user.id, username=user.username, role=user.role)
 
 
 @router.get("/me", response_model=UserOut)
@@ -74,14 +78,11 @@ async def me(user: CurrentUser) -> UserOut:
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 async def logout(
     request: Request,
+    response: Response,
     user: CurrentUser,
 ) -> None:
-    """Revoke the current access token so it can no longer be used.
-
-    The token remains valid until its natural expiry, but is added to the
-    revoked-token store and rejected by get_current_user from this point on.
-    """
-    auth = request.headers.get("authorization", "")
-    if auth.lower().startswith("bearer "):
-        token = auth[7:]
+    """Revoke the current access token and clear the httpOnly cookie."""
+    token = request.cookies.get("access_token")
+    if token:
         await revoke_token(token)
+    _clear_auth_cookie(response)

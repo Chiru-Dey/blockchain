@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, ClassVar
 from uuid import uuid4
 
 from beanie import Document, Indexed
@@ -19,7 +19,7 @@ class RevokedToken(Document):
 
     class Settings:
         name = "revoked_tokens"
-        indexes = [
+        indexes: ClassVar[list] = [
             "jti",
             "expires_at",
         ]

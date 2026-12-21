@@ -3,10 +3,19 @@
 import pytest
 
 
+async def authed(client, token):
+    """Set the httpOnly auth cookie on the shared test client."""
+    if token:
+        client.cookies.set("access_token", token)
+    else:
+        client.cookies.set("access_token", "")
+
+
 @pytest.mark.usefixtures("db")
 async def test_list_users_returns_all_users(client, manufacturer):
     """GET /users returns full list so frontend can filter client-side."""
-    _, headers = manufacturer
+    _, token = manufacturer
+    await authed(client, token)
 
     from blockchain.models import User
 
@@ -14,7 +23,8 @@ async def test_list_users_returns_all_users(client, manufacturer):
     await User(username="dist_beta", hashed_password="x", role="distributor").insert()
     await User(username="retail_gamma", hashed_password="x", role="retailer").insert()
 
-    r = await client.get("/users", headers=headers)
+    await authed(client, token)
+    r = await client.get("/users")
     assert r.status_code == 200, r.text
     body = r.json()
     usernames = [u["username"] for u in body]
@@ -30,7 +40,8 @@ async def test_list_users_returns_all_users(client, manufacturer):
 @pytest.mark.usefixtures("db")
 async def test_list_users_optional_q_filter(client, manufacturer):
     """Optional q filters server-side if provided."""
-    _, headers = manufacturer
+    _, token = manufacturer
+    await authed(client, token)
 
     from blockchain.models import User
 
@@ -39,11 +50,34 @@ async def test_list_users_optional_q_filter(client, manufacturer):
     ).insert()
     await User(username="retail_gamma", hashed_password="x", role="retailer").insert()
 
-    r = await client.get("/users?q=whole", headers=headers)
+    await authed(client, token)
+    r = await client.get("/users?q=whole")
     assert r.status_code == 200, r.text
     body = r.json()
     assert len(body) == 1
     assert body[0]["username"] == "Wholesaler_1"
+
+
+@pytest.mark.usefixtures("db")
+async def test_list_users_limit_caps_results(client, manufacturer):
+    """Optional limit caps the number of users returned."""
+    _, token = manufacturer
+    await authed(client, token)
+
+    from blockchain.models import User
+
+    await User(username="dist_alpha", hashed_password="x", role="distributor").insert()
+    await User(username="dist_beta", hashed_password="x", role="distributor").insert()
+    await User(username="dist_gamma", hashed_password="x", role="distributor").insert()
+
+    await authed(client, token)
+    r = await client.get("/users?q=dist&limit=2")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert len(body) == 2
+    usernames = [u["username"] for u in body]
+    assert "dist_alpha" in usernames
+    assert "dist_beta" in usernames
 
 
 @pytest.mark.usefixtures("db")
